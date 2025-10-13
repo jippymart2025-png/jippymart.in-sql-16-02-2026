@@ -1,0 +1,42 @@
+<IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, private"
+    #Header set Pragma "no-cache"
+    #Header set Expires 0
+</IfModule>
+
+# Allow access to .well-known directory
+<Directory ".well-known">
+    AllowOverride None
+    Require all granted
+</Directory>
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Serve .well-known files directly
+    RewriteCond %{REQUEST_URI} ^/\.well-known/
+    RewriteRule ^(.*)$ - [L]
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# Ensure HTML files are served with correct content type
+<FilesMatch "\.html$">
+    ForceType text/html
+</FilesMatch>
+AddHandler application/x-httpd-php80 .php .php5 .php4 .php3
