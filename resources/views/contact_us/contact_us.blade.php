@@ -89,36 +89,32 @@
     @include('layouts.footer')
     @include('layouts.nav')
     <script type="text/javascript">
-        var currentCurrency = '';
-        var currencyAtRight = false;
-        var placeholderImage = '';
-        var refCurrency = database.collection('currencies').where('isActive', '==', true);
-        refCurrency.get().then(async function (snapshots) {
-            var currencyData = snapshots.docs[0].data();
-            currentCurrency = currencyData.symbol;
-            currencyAtRight = currencyData.symbolAtRight;
-        });
-        var placeholder = database.collection('settings').doc('placeHolderImage');
-        placeholder.get().then(async function (snapshotsimage) {
-            var placeholderImageData = snapshotsimage.data();
-            placeholderImage = placeholderImageData.image;
-        })
+        @php
+            $contactDataJson = $contactData ?? [
+                'currentCurrency' => '',
+                'currencyAtRight' => false,
+                'placeholderImage' => '',
+                'user' => null,
+            ];
+        @endphp
+        var contactData = @json($contactDataJson);
+        var currentCurrency = contactData.currentCurrency || '';
+        var currencyAtRight = contactData.currencyAtRight || false;
+        var placeholderImage = contactData.placeholderImage || '';
         $(document).ready(function () {
-            database.collection('users').where("id", "==", user_uuid).get().then(
-                (usersnapshot) => {
-                    var user = usersnapshot.docs[0].data();
-                    var userName = user.firstName + " " + user.lastName;
-                    if (user.profilePictureURL != '' && user.profilePictureURL != null) {
-                        $(".user_image").attr("src", user.profilePictureURL);
-                    } else {
-                        $(".user_image").attr("src", placeholderImage);
-                    }
-                    $(".user_name_main").text(userName);
-                    $(".user_name_form").attr("value", userName);
-                    $(".user_email_form").attr("value", user.email);
-                    $(".user_phone_form").attr("value", user.phoneNumber);
-                    jQuery("#total_payment").empty();
-                });
-            
-        })
+            var user = contactData.user;
+            if (user) {
+                var userName = (user.firstName + ' ' + (user.lastName || '')).trim();
+                if (user.profilePictureURL) {
+                    $(".user_image").attr("src", user.profilePictureURL);
+                } else {
+                    $(".user_image").attr("src", placeholderImage);
+                }
+                $(".user_name_main").text(userName);
+                $(".user_name_form").val(userName);
+                $(".user_email_form").val(user.email || '');
+                $(".user_phone_form").val(user.phoneNumber || '');
+            }
+            jQuery("#total_payment").empty();
+        });
     </script>

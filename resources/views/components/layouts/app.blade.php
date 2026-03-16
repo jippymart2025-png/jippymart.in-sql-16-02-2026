@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mart Navbar</title>
+    
+    <!-- Favicon - Always present for dynamic updates -->
+    <link rel="icon" type="image/png" id="favicon-link" href="<?php echo !empty(@$_COOKIE['favicon']) ? str_replace('images/','images%2F',@$_COOKIE['favicon']) : asset('favicon.ico'); ?>">
 
     <!-- Tailwind -->
     <script src="https://cdn.tailwindcss.com"></script>

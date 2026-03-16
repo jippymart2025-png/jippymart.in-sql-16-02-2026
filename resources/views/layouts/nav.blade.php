@@ -2,30 +2,24 @@
     <ul class="second-nav">
         <li><a href="{{url('/')}}"><i class="feather-home mr-2"></i> {{trans('lang.home_page')}}</a></li>
         @auth
-        <li><a href="{{url('my_order')}}"><i class="feather-list mr-2"></i> {{trans('lang.my_orders')}}</a></li>
-        <li><a href="{{url('transactions')}}"><i class="feather-list mr-2"></i> {{trans('lang.my_transactions')}}</a>
-        </li>
-        <li><a href="{{url('buy-gift-card')}}"><i class="feather-gift mr-2"></i> {{trans('lang.buy_gift_card')}}</a>
-        </li>
-        <li><a href="{{url('giftcards')}}"><i class="feather-gift mr-2"></i> {{trans('lang.my_gift_cards')}}</a>
-        </li>
+{{--        <li><a href="{{url('my_order')}}"><i class="feather-list mr-2"></i> {{trans('lang.my_orders')}}</a></li>--}}
+{{--        <li><a href="{{url('transactions')}}"><i class="feather-list mr-2"></i> {{trans('lang.my_transactions')}}</a>--}}
+{{--        </li>--}}
+{{--        <li><a href="{{url('buy-gift-card')}}"><i class="feather-gift mr-2"></i> {{trans('lang.buy_gift_card')}}</a>--}}
+{{--        </li>--}}
+{{--        <li><a href="{{url('giftcards')}}"><i class="feather-gift mr-2"></i> {{trans('lang.my_gift_cards')}}</a>--}}
+{{--        </li>--}}
+            <li><a href="{{url('offers')}}"><i class="feather-gift mr-2"></i> {{trans('lang.offers')}}</a></li>
         <li><a href="{{route('favorites')}}"><i class="feather-heart mr-2"></i> {{trans('lang.favorite_stores')}}</a></li>
         <li><a href="{{url('favorite-products')}}"><i class="feather-heart mr-2"></i> {{trans('lang.favorite_products')}}</a></li>
-        <li><a href="{{url('delivery-address')}}"><i class="feather-book mr-2"></i> {{trans('lang.address_book')}}</a>
-        </li>
-        <li><a href="{{url('restaurants')}}"><i class="feather-list mr-2"></i> {{trans('lang.all_restaurants')}}</a>
-        </li>
-        <li class="dine_in_menu hide_tab" style="display:none;"><a href="{{url('restaurants')}}?dinein=1"><i
-                        class="feather-list mr-2"></i>
-                {{trans('lang.dine_in_restaurants')}}</a></li>
-        <li style="display:none;" class="dine_in_menu dineinrestaurant_tab hide_tab"><a href="{{url('my_dinein')}}"><i
-                        class="feather-list mr-2"></i>
-                {{trans('lang.my_dine_in_requests')}}</a></li>
+        <li><a href="{{url('delivery-address')}}"><i class="feather-book mr-2"></i> {{trans('lang.address_book')}}</a></li>
+        <li><a href="{{url('restaurants')}}"><i class="feather-list mr-2"></i> {{trans('lang.all_restaurants')}}</a> </li>
+            <li><a href="{{url('/checkout')}}"><i class="feather-shopping-cart mr-2"></i>{{trans('lang.cart')}}</a></li>
+            <li class="dine_in_menu hide_tab" style="display:none;"><a href="{{url('restaurants')}}?dinein=1"><i  class="feather-list mr-2"></i>{{trans('lang.dine_in_restaurants')}}</a></li>
+        <li style="display:none;" class="dine_in_menu dineinrestaurant_tab hide_tab"><a href="{{url('my_dinein')}}"><i class="feather-list mr-2"></i>  {{trans('lang.my_dine_in_requests')}}</a></li>
         <li><a href="{{url('profile')}}"><i class="feather-user mr-2"></i>{{trans('lang.profile')}}</a></li>
         <li><a href="{{url('contact-us')}}"><i class="feather-user mr-2"></i>{{trans('lang.contact_us')}}</a></li>
-        <li><a href="{{url('logout')}}" onclick="event.preventDefault();
-                                             document.getElementById('logout-form').submit();"><i 
-                        class="feather-user mr-2"></i>{{trans('lang.logout')}}</a></li>
+        <li><a href="{{url('logout')}}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();"><i class="feather-user mr-2"></i>{{trans('lang.logout')}}</a></li>
         <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
             @csrf
         </form>
@@ -139,17 +133,3 @@
         </div>
     </div>
 </div>
-<script type="text/javascript">
-    var database = firebase.firestore();
-    var version = database.collection('settings').doc("Version");
-    version.get().then(async function (snapshots) {
-        var version_data = snapshots.data();
-        if (version_data == undefined) {
-            database.collection('settings').doc('Version').set({});
-        }
-        try {
-            $('.web_version').html("V:" + version_data.web_version);
-        } catch (error) {
-        }
-    });
-</script>

@@ -253,107 +253,42 @@
         </div>
     </div>
 </div>
-<script src="https://unpkg.com/geofirestore/dist/geofirestore.js"></script>
 <script type="text/javascript">
     cityToCountry = '<?php echo json_encode($countriesJs); ?>';
-    var currentCurrency = '';
-    var currencyAtRight = false;
-    var decimal_degits = 0;
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
-    refCurrency.get().then(async function(snapshots) {
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        if (currencyData.decimal_degits) {
-            decimal_degits = currencyData.decimal_degits;
-        }
-    });
-    cityToCountry = JSON.parse(cityToCountry);
+    var CHECKOUT_DATA = @json($checkoutData ?? []);
+    var currentCurrency = (CHECKOUT_DATA.currency && CHECKOUT_DATA.currency.symbol) ? CHECKOUT_DATA.currency.symbol : '₹';
+    var currencyAtRight = !!(CHECKOUT_DATA.currency && CHECKOUT_DATA.currency.symbolAtRight);
+    var decimal_degits = (CHECKOUT_DATA.currency && CHECKOUT_DATA.currency.decimal_degits) ? CHECKOUT_DATA.currency.decimal_degits : 2;
+    cityToCountry = typeof cityToCountry === 'string' ? JSON.parse(cityToCountry) : (cityToCountry || {});
     var userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     userCity = userTimeZone.split('/')[1];
-    userCountry = cityToCountry[userCity];
+    userCountry = CHECKOUT_DATA.userCountry || cityToCountry[userCity] || 'IN';
     var wallet_amount = 0;
     var fcmToken = '';
-    var id_order = database.collection('tmp').doc().id;
+    var id_order = (CHECKOUT_DATA.id_order) ? CHECKOUT_DATA.id_order : ('ORD' + Math.random().toString(36).substr(2, 9).toUpperCase());
     var userId = "<?php echo $id; ?>";
-    var userDetailsRef = database.collection('users').where('id', "==", userId);
-    var uservendorDetailsRef = database.collection('users');
-    var vendorDetailsRef = database.collection('vendors');
     var main_restaurant_id = $("#main_vendor_id").val();
-    
-    async function getAdminCommission() {
-        database.collection('settings').doc('AdminCommission').get().then(async function(AdminCommissionSnapshots) {
-            if (AdminCommissionSnapshots.exists) {
-                var AdminCommissionRes = AdminCommissionSnapshots.data();
-                var AdminCommissionValueBase = AdminCommissionRes.fix_commission;
-                var AdminCommissionTypeBase = AdminCommissionRes.commissionType;
-                if (AdminCommissionRes.isEnabled && main_restaurant_id) {
-                    await database.collection('vendors').where('id', '==', main_restaurant_id).get()
-                        .then(async function(
-                            snapshot) {
-                            var data = snapshot.docs[0].data();
-                            if (data.hasOwnProperty('adminCommission') && data
-                                .adminCommission != null &&
-                                data.adminCommission != '') {
-                                $("#adminCommission").val(data.adminCommission.fix_commission);
-                                $("#adminCommissionType").val(data.adminCommission
-                                    .commissionType);
-                            } else {
-                                $("#adminCommission").val(AdminCommissionValueBase);
-                                $("#adminCommissionType").val(AdminCommissionTypeBase);
-                            }
-                        })
-                } else {
-                    $("#adminCommission").val(0);
-                    $("#adminCommissionType").val('Fixed');
-                }
+    var taxSetting = Array.isArray(CHECKOUT_DATA.taxSetting) ? CHECKOUT_DATA.taxSetting : [];
+
+    function getAdminCommission() {
+        var settings = CHECKOUT_DATA.settings || {};
+        var adminComm = settings.AdminCommission || {};
+        var fixCommission = adminComm.fix_commission || 0;
+        var commissionType = adminComm.commissionType || 'Fixed';
+        if (adminComm.isEnabled && main_restaurant_id && CHECKOUT_DATA.vendor) {
+            var vComm = CHECKOUT_DATA.vendor.adminCommission;
+            if (vComm && (vComm.fix_commission != null || vComm.commissionType != null)) {
+                $("#adminCommission").val(vComm.fix_commission != null ? vComm.fix_commission : fixCommission);
+                $("#adminCommissionType").val(vComm.commissionType || commissionType);
             } else {
-                $("#adminCommission").val(0);
-                $("#adminCommissionType").val('Fixed');
+                $("#adminCommission").val(fixCommission);
+                $("#adminCommissionType").val(commissionType);
             }
-        });
-    }
-    var razorpaySettings = database.collection('settings').doc('razorpaySettings');
-    var codSettings = database.collection('settings').doc('CODSettings');
-    var stripeSettings = database.collection('settings').doc('stripeSettings');
-    var paypalSettings = database.collection('settings').doc('paypalSettings');
-    var walletSettings = database.collection('settings').doc('walletSettings');
-    taxSetting = [];
-    var reftaxSetting = database.collection('tax').where('country', '==', userCountry).where('enable', '==', true);
-    reftaxSetting.get().then(async function(snapshots) {
-        if (snapshots.docs.length > 0) {
-            snapshots.docs.forEach((val) => {
-                val = val.data();
-                var obj = '';
-                obj = {
-                    'country': val.country,
-                    'enable': val.enable,
-                    'id': val.id,
-                    'tax': val.tax,
-                    'title': val.title,
-                    'type': val.type,
-                }
-                taxSetting.push(obj);
-            })
+        } else {
+            $("#adminCommission").val(fixCommission);
+            $("#adminCommissionType").val(commissionType);
         }
-    });
-    var payFastSettings = database.collection('settings').doc('payFastSettings');
-    var payStackSettings = database.collection('settings').doc('payStack');
-    var flutterWaveSettings = database.collection('settings').doc('flutterWave');
-    var MercadoPagoSettings = database.collection('settings').doc('MercadoPago');
-    var XenditSettings = database.collection('settings').doc('xendit_settings');
-    var Midtrans_settings = database.collection('settings').doc('midtrans_settings');
-    var OrangePaySettings = database.collection('settings').doc('orange_money_settings');
-    var currentCurrency = '';
-    var currencyAtRight = false;
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
-    var currencyData = '';
-    refCurrency.get().then(async function(snapshots) {
-        currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        loadcurrencynew();
-    });
+    }
 
     function loadcurrencynew() {
         if (currencyAtRight) {
@@ -366,24 +301,15 @@
             jQuery('.currency-symbol-left').text(currentCurrency);
         }
     }
-    var orderPlacedSubject = '';
-    var orderPlacedMsg = '';
-    var scheduleOrderPlacedSubject = '';
-    var scheduleOrderPlacedMsg = '';
-    database.collection('dynamic_notification').get().then(async function(snapshot) {
-        if (snapshot.docs.length > 0) {
-            snapshot.docs.map(async (listval) => {
-                val = listval.data();
-                if (val.type == "order_placed") {
-                    orderPlacedSubject = val.subject;
-                    orderPlacedMsg = val.message;
-                } else if (val.type == "schedule_order") {
-                    scheduleOrderPlacedSubject = val.subject;
-                    scheduleOrderPlacedMsg = val.message;
-                }
-            })
-        }
-    })
+
+    var orderPlacedSubject = (CHECKOUT_DATA.notifications && CHECKOUT_DATA.notifications.order_placed) ? (CHECKOUT_DATA.notifications.order_placed.subject || '') : '';
+    var orderPlacedMsg = (CHECKOUT_DATA.notifications && CHECKOUT_DATA.notifications.order_placed) ? (CHECKOUT_DATA.notifications.order_placed.message || '') : '';
+    var scheduleOrderPlacedSubject = (CHECKOUT_DATA.notifications && CHECKOUT_DATA.notifications.schedule_order) ? (CHECKOUT_DATA.notifications.schedule_order.subject || '') : '';
+    var scheduleOrderPlacedMsg = (CHECKOUT_DATA.notifications && CHECKOUT_DATA.notifications.schedule_order) ? (CHECKOUT_DATA.notifications.schedule_order.message || '') : '';
+
+    var CHECKOUT_VALIDATE_COUPON_URL = "<?php echo route('checkout.validate-coupon'); ?>";
+    var CHECKOUT_PLACE_ORDER_URL = "<?php echo route('checkout.place-order'); ?>";
+    var currencyData = (CHECKOUT_DATA.currency) ? CHECKOUT_DATA.currency : { symbol: currentCurrency, symbolAtRight: currencyAtRight, decimal_degits: decimal_degits };
     $(document).ready(function() {
         var today = new Date().toISOString().slice(0, 16);
         if (document.getElementsByName("scheduleTime").length > 0) {
@@ -480,345 +406,185 @@
         });
         $(document).on("click", '#apply-coupon-code', function(event) {
             var coupon_code = $("#coupon_code").val();
-            var restaurant_id = $(this).attr('data-vendor-id');
-            var couponCodeRef = database.collection('coupons').where('code', "==", coupon_code).where(
-                'isEnabled', '==', true).where('expiresAt', '>=', new Date());
-            couponCodeRef.get().then(async function(couponSnapshots) {
-                if (couponSnapshots.docs.length) {
-                    var coupondata = couponSnapshots.docs[0].data();
-                    var item_value = coupondata.item_value || 0; // <-- fetch item_value from Firestore
-                    var to_pay = parseFloat($("#total_pay").val()); // get current cart total
-
-                    if (to_pay >= item_value) {
-                        // Coupon is valid, apply as before
-                        discount = coupondata.discount;
-                        discountType = coupondata.discountType;
-                        $.ajax({
-                            type: 'POST',
-                            url: "<?php echo route('apply-coupon'); ?>",
-                            data: {
-                                _token: '<?php echo csrf_token(); ?>',
-                                coupon_code: coupon_code,
-                                discount: discount,
-                                discountType: discountType,
-                                is_checkout: 1,
-                                coupon_id: coupondata.id
-                            },
-                            success: function(data) {
-                                data = JSON.parse(data);
-                                if (data.status) {
-                                    $('#cart_list').html(data.html);
-                                    $("#coupon_code").val('');
-                                    loadcurrencynew();
-                                    $("#coupon-message").html('<div class="alert alert-success mt-2">' + (data.message || 'Coupon is valid and applied!') + '</div>');
-                                    var today = new Date().toISOString().slice(0, 16);
-                                    if (document.getElementsByName("scheduleTime").length > 0) {
-                                        document.getElementsByName("scheduleTime")[0].min = today;
+            var restaurant_id = $(this).attr('data-vendor-id') || main_restaurant_id;
+            $.ajax({
+                type: 'POST',
+                url: CHECKOUT_VALIDATE_COUPON_URL,
+                data: {
+                    _token: '<?php echo csrf_token(); ?>',
+                    code: coupon_code,
+                    vendor_id: restaurant_id
+                },
+                success: function(validateRes) {
+                    if (validateRes.valid) {
+                        var item_value = parseFloat(validateRes.item_value || 0);
+                        var to_pay = parseFloat($("#total_pay").val());
+                        if (to_pay >= item_value) {
+                            $.ajax({
+                                type: 'POST',
+                                url: "<?php echo route('apply-coupon'); ?>",
+                                data: {
+                                    _token: '<?php echo csrf_token(); ?>',
+                                    coupon_code: coupon_code,
+                                    discount: validateRes.discount,
+                                    discountType: validateRes.discountType,
+                                    is_checkout: 1,
+                                    coupon_id: validateRes.coupon_id
+                                },
+                                success: function(data) {
+                                    data = typeof data === 'string' ? JSON.parse(data) : data;
+                                    if (data.status) {
+                                        $('#cart_list').html(data.html);
+                                        $("#coupon_code").val('');
+                                        loadcurrencynew();
+                                        $("#coupon-message").html('<div class="alert alert-success mt-2">' + (data.message || 'Coupon is valid and applied!') + '</div>');
+                                        var today = new Date().toISOString().slice(0, 16);
+                                        if (document.getElementsByName("scheduleTime").length > 0) {
+                                            document.getElementsByName("scheduleTime")[0].min = today;
+                                        }
+                                        getAdminCommission();
+                                    } else {
+                                        $("#coupon-message").html('<div class="alert alert-danger mt-2">' + (data.message || 'Coupon is not applied.') + '</div>');
                                     }
-                                    getAdminCommission();
-                                } else {
-                                    $("#coupon-message").html('<div class="alert alert-danger mt-2">' + (data.message || 'Coupon is not applied.') + '</div>');
                                 }
-                            }
-                        });
+                            });
+                        } else {
+                            $("#coupon-message").html('<div class="alert alert-danger mt-2">Order total is too low for this coupon. Minimum required: ' + item_value + '</div>');
+                        }
                     } else {
-                        // Coupon is not valid, show message
-                        $("#coupon-message").html('<div class="alert alert-danger mt-2">Order total is too low for this coupon. Minimum required: ' + item_value + '</div>');
+                        Swal.fire({ text: validateRes.message || "{{ trans('lang.coupon_not_valid') }}", icon: "error" });
+                        $("#coupon_code").val('');
                     }
-                } else {
-                    Swal.fire({
-                        text: "{{ trans('lang.coupon_not_valid') }}",
-                        icon: "error"
-                    });
+                },
+                error: function() {
+                    Swal.fire({ text: "{{ trans('lang.coupon_not_valid') }}", icon: "error" });
                     $("#coupon_code").val('');
                 }
             });
         });
     });
-    async function getUserDetails() {
-        codSettings.get().then(async function(codSettingsSnapshots) {
-            var codSetting = codSettingsSnapshots.data();
-            if (codSetting.isEnabled) {
-                $("#cod_box").show();
-            }
-        });
-        razorpaySettings.get().then(async function(razorpaySettingsSnapshots) {
-            razorpaySetting = razorpaySettingsSnapshots.data();
-            if (razorpaySetting.isEnabled) {
-                var isEnabled = razorpaySetting.isEnabled;
-                $("#isEnabled").val(isEnabled);
-                var isSandboxEnabled = razorpaySetting.isSandboxEnabled;
-                $("#isSandboxEnabled").val(isSandboxEnabled);
-                var razorpayKey = razorpaySetting.razorpayKey;
-                $("#razorpayKey").val(razorpayKey);
-                var razorpaySecret = razorpaySetting.razorpaySecret;
-                $("#razorpaySecret").val(razorpaySecret);
-                $("#razorpay_box").show();
-            }
-        });
-        stripeSettings.get().then(async function(stripeSettingsSnapshots) {
-            stripeSetting = stripeSettingsSnapshots.data();
-            if (stripeSetting.isEnabled) {
-                var isEnabled = stripeSetting.isEnabled;
-                var isSandboxEnabled = stripeSetting.isSandboxEnabled;
-                $("#isStripeSandboxEnabled").val(isSandboxEnabled);
-                var stripeKey = stripeSetting.stripeKey;
-                $("#stripeKey").val(stripeKey);
-                var stripeSecret = stripeSetting.stripeSecret;
-                $("#stripeSecret").val(stripeSecret);
-                $("#stripe_box").show();
-            }
-        });
-        paypalSettings.get().then(async function(paypalSettingsSnapshots) {
-            paypalSetting = paypalSettingsSnapshots.data();
-            if (paypalSetting.isEnabled) {
-                var isEnabled = paypalSetting.isEnabled;
-                var isLive = paypalSetting.isLive;
-                if (isLive) {
-                    $("#ispaypalSandboxEnabled").val(false);
-                } else {
-                    $("#ispaypalSandboxEnabled").val(true);
-                }
-                var paypalAppId = paypalSetting.paypalAppId;
-                $("#paypalKey").val(paypalAppId);
-                var paypalSecret = paypalSetting.paypalSecret;
-                $("#paypalSecret").val(paypalSecret);
-                $("#paypal_box").show();
-            }
-        });
-        walletSettings.get().then(async function(walletSettingsSnapshots) {
-            walletSetting = walletSettingsSnapshots.data();
-            if (walletSetting.isEnabled) {
-                var isEnabled = walletSetting.isEnabled;
-                if (isEnabled) {
-                    $("#walletenabled").val(true);
-                } else {
-                    $("#walletenabled").val(false);
-                }
-                $("#wallet_box").show();
-            }
-        });
-        payFastSettings.get().then(async function(payfastSettingsSnapshots) {
-            payFastSetting = payfastSettingsSnapshots.data();
-            if (payFastSetting.isEnable) {
-                var isEnable = payFastSetting.isEnable;
-                $("#payfast_isEnabled").val(isEnable);
-                var isSandboxEnabled = payFastSetting.isSandbox;
-                $("#payfast_isSandbox").val(isSandboxEnabled);
-                var merchant_id = payFastSetting.merchant_id;
-                $("#payfast_merchant_id").val(merchant_id);
-                var merchant_key = payFastSetting.merchant_key;
-                $("#payfast_merchant_key").val(merchant_key);
-                var return_url = payFastSetting.return_url;
-                $("#payfast_return_url").val(return_url);
-                var cancel_url = payFastSetting.cancel_url;
-                $("#payfast_cancel_url").val(cancel_url);
-                var notify_url = payFastSetting.notify_url;
-                $("#payfast_notify_url").val(notify_url);
-                $("#payfast_box").show();
-            }
-        });
-        payStackSettings.get().then(async function(payStackSettingsSnapshots) {
-            payStackSetting = payStackSettingsSnapshots.data();
-            if (payStackSetting.isEnable) {
-                var isEnable = payStackSetting.isEnable;
-                $("#paystack_isEnabled").val(isEnable);
-                var isSandboxEnabled = payStackSetting.isSandbox;
-                $("#paystack_isSandbox").val(isSandboxEnabled);
-                var publicKey = payStackSetting.publicKey;
-                $("#paystack_public_key").val(publicKey);
-                var secretKey = payStackSetting.secretKey;
-                $("#paystack_secret_key").val(secretKey);
-                $("#paystack_box").show();
-            }
-        });
-        flutterWaveSettings.get().then(async function(flutterWaveSettingsSnapshots) {
-            flutterWaveSetting = flutterWaveSettingsSnapshots.data();
-            if (flutterWaveSetting.isEnable) {
-                var isEnable = flutterWaveSetting.isEnable;
-                $("#flutterWave_isEnabled").val(isEnable);
-                var isSandboxEnabled = flutterWaveSetting.isSandbox;
-                $("#flutterWave_isSandbox").val(isSandboxEnabled);
-                var encryptionKey = flutterWaveSetting.encryptionKey;
-                $("#flutterWave_encryption_key").val(encryptionKey);
-                var secretKey = flutterWaveSetting.secretKey;
-                $("#flutterWave_secret_key").val(secretKey);
-                var publicKey = flutterWaveSetting.publicKey;
-                $("#flutterWave_public_key").val(publicKey);
-                $("#flutterWave_box").show();
-            }
-        });
-        MercadoPagoSettings.get().then(async function(MercadoPagoSettingsSnapshots) {
-            MercadoPagoSetting = MercadoPagoSettingsSnapshots.data();
-            if (MercadoPagoSetting.isEnabled) {
-                var isEnable = MercadoPagoSetting.isEnabled;
-                $("#mercadopago_isEnabled").val(isEnable);
-                var isSandboxEnabled = MercadoPagoSetting.isSandboxEnabled;
-                $("#mercadopago_isSandbox").val(isSandboxEnabled);
-                var PublicKey = MercadoPagoSetting.PublicKey;
-                $("#mercadopago_public_key").val(PublicKey);
-                var AccessToken = MercadoPagoSetting.AccessToken;
-                $("#mercadopago_access_token").val(AccessToken);
-                var AccessToken = MercadoPagoSetting.AccessToken;
-                $("#mercadopago_box").show();
-            }
-        });
-        XenditSettings.get().then(async function(XenditSettingsSnapshots) {
-            XenditSetting = XenditSettingsSnapshots.data();
-            if (XenditSetting.enable) {
-                var enable = XenditSetting.enable;
-                $("#xendit_enable").val(enable);
-                var apiKey = XenditSetting.apiKey;
-                $("#xendit_apiKey").val(apiKey);
-                var image = XenditSetting.image;
-                $("#xendit_image").val(image);
-                var isSandbox = XenditSetting.isSandbox;
-                $("#xendit_isSandbox").val(isSandbox);
-                $("#xendit_box").show();
-            }
-        });
-        Midtrans_settings.get().then(async function(Midtrans_settingsSnapshots) {
-            Midtrans_setting = Midtrans_settingsSnapshots.data();
-            if (Midtrans_setting.enable) {
-                var enable = Midtrans_setting.enable;
-                $("#midtrans_enable").val(enable);
-                var serverKey = Midtrans_setting.serverKey;
-                $("#midtrans_serverKey").val(serverKey);
-                var image = Midtrans_setting.image;
-                $("#midtrans_image").val(image);
-                var isSandbox = Midtrans_setting.isSandbox;
-                $("#midtrans_isSandbox").val(isSandbox);
-                $("#midtrans_box").show();
-            }
-        });
-        OrangePaySettings.get().then(async function(OrangePaySettingsSnapshots) {
-            OrangePaySetting = OrangePaySettingsSnapshots.data();
-            if (OrangePaySetting.enable) {
-                $("#orangepay_enable").val(OrangePaySetting.enable);
-                $("#orangepay_auth").val(OrangePaySetting.auth);
-                $("#orangepay_image").val(OrangePaySetting.image);
-                $("#orangepay_isSandbox").val(OrangePaySetting.isSandbox);
-                $("#orangepay_clientId").val(OrangePaySetting.clientId);
-                $("#orangepay_clientSecret").val(OrangePaySetting.clientSecret);
-                $("#orangepay_merchantKey").val(OrangePaySetting.merchantKey);
-                $("#orangepay_notifyUrl").val(OrangePaySetting.notifyUrl);
-                $("#orangepay_returnUrl").val(OrangePaySetting.returnUrl);
-                $("#orangepay_cancelUrl").val(OrangePaySetting.cancelUrl);
-                $("#orangepay_box").show();
-            }
-        });
-        userDetailsRef.get().then(async function(userSnapshots) {
-            var userDetails = userSnapshots.docs[0].data();
-            var sessionAdrsId = sessionStorage.getItem('addressId');
-            var full_address = '';
-            var takeaway_options = '<?php echo Session::get('takeawayOption'); ?>';
-            if (userDetails.hasOwnProperty('shippingAddress') && Array.isArray(userDetails.shippingAddress)) {
-                shippingAddress = userDetails.shippingAddress;
-                var isShipping = false;
-                shippingAddress.forEach((listval) => {
-                    if (sessionAdrsId != '' && sessionAdrsId != null) {
-                        if (listval.id == sessionAdrsId) {
-                            $("#line_1").html(listval.address);
-                            $('#line_2').html(listval.locality + " " + listval.landmark);
-                            $('#addressId').val(listval.id);
-                            $("#address_box").show();
-                            isShipping = true;
-                        }
+    function getUserDetails() {
+        var s = CHECKOUT_DATA.settings || {};
+        if (s.CODSettings && s.CODSettings.isEnabled) { $("#cod_box").show(); }
+        if (s.razorpaySettings && s.razorpaySettings.isEnabled) {
+            $("#isEnabled").val(s.razorpaySettings.isEnabled);
+            $("#isSandboxEnabled").val(s.razorpaySettings.isSandboxEnabled || false);
+            $("#razorpayKey").val(s.razorpaySettings.razorpayKey || '');
+            $("#razorpaySecret").val(s.razorpaySettings.razorpaySecret || '');
+            $("#razorpay_box").show();
+        }
+        if (s.stripeSettings && s.stripeSettings.isEnabled) {
+            $("#isStripeSandboxEnabled").val(s.stripeSettings.isSandboxEnabled || false);
+            $("#stripeKey").val(s.stripeSettings.stripeKey || '');
+            $("#stripeSecret").val(s.stripeSettings.stripeSecret || '');
+            $("#stripe_box").show();
+        }
+        if (s.paypalSettings && s.paypalSettings.isEnabled) {
+            $("#ispaypalSandboxEnabled").val(s.paypalSettings.isLive ? false : true);
+            $("#paypalKey").val(s.paypalSettings.paypalAppId || '');
+            $("#paypalSecret").val(s.paypalSettings.paypalSecret || '');
+            $("#paypal_box").show();
+        }
+        if (s.walletSettings && s.walletSettings.isEnabled) {
+            $("#walletenabled").val(s.walletSettings.isEnabled ? true : false);
+            $("#wallet_box").show();
+        }
+        if (s.payFastSettings && (s.payFastSettings.isEnable || s.payFastSettings.isEnabled)) {
+            $("#payfast_isEnabled").val(s.payFastSettings.isEnable || s.payFastSettings.isEnabled);
+            $("#payfast_isSandbox").val(s.payFastSettings.isSandbox || false);
+            $("#payfast_merchant_id").val(s.payFastSettings.merchant_id || '');
+            $("#payfast_merchant_key").val(s.payFastSettings.merchant_key || '');
+            $("#payfast_return_url").val(s.payFastSettings.return_url || '');
+            $("#payfast_cancel_url").val(s.payFastSettings.cancel_url || '');
+            $("#payfast_notify_url").val(s.payFastSettings.notify_url || '');
+            $("#payfast_box").show();
+        }
+        if (s.payStack && (s.payStack.isEnable || s.payStack.isEnabled)) {
+            $("#paystack_isEnabled").val(s.payStack.isEnable || s.payStack.isEnabled);
+            $("#paystack_isSandbox").val(s.payStack.isSandbox || false);
+            $("#paystack_public_key").val(s.payStack.publicKey || '');
+            $("#paystack_secret_key").val(s.payStack.secretKey || '');
+            $("#paystack_box").show();
+        }
+        if (s.flutterWave && (s.flutterWave.isEnable || s.flutterWave.isEnabled)) {
+            $("#flutterWave_isEnabled").val(s.flutterWave.isEnable || s.flutterWave.isEnabled);
+            $("#flutterWave_isSandbox").val(s.flutterWave.isSandbox || false);
+            $("#flutterWave_encryption_key").val(s.flutterWave.encryptionKey || '');
+            $("#flutterWave_secret_key").val(s.flutterWave.secretKey || '');
+            $("#flutterWave_public_key").val(s.flutterWave.publicKey || '');
+            $("#flutterWave_box").show();
+        }
+        if (s.MercadoPago && s.MercadoPago.isEnabled) {
+            $("#mercadopago_isEnabled").val(s.MercadoPago.isEnabled);
+            $("#mercadopago_isSandbox").val(s.MercadoPago.isSandboxEnabled || false);
+            $("#mercadopago_public_key").val(s.MercadoPago.PublicKey || '');
+            $("#mercadopago_access_token").val(s.MercadoPago.AccessToken || '');
+            $("#mercadopago_box").show();
+        }
+        if (s.xendit_settings && s.xendit_settings.enable) {
+            $("#xendit_enable").val(s.xendit_settings.enable);
+            $("#xendit_apiKey").val(s.xendit_settings.apiKey || '');
+            $("#xendit_image").val(s.xendit_settings.image || '');
+            $("#xendit_isSandbox").val(s.xendit_settings.isSandbox || false);
+            $("#xendit_box").show();
+        }
+        if (s.midtrans_settings && s.midtrans_settings.enable) {
+            $("#midtrans_enable").val(s.midtrans_settings.enable);
+            $("#midtrans_serverKey").val(s.midtrans_settings.serverKey || '');
+            $("#midtrans_image").val(s.midtrans_settings.image || '');
+            $("#midtrans_isSandbox").val(s.midtrans_settings.isSandbox || false);
+            $("#midtrans_box").show();
+        }
+        if (s.orange_money_settings && s.orange_money_settings.enable) {
+            $("#orangepay_enable").val(s.orange_money_settings.enable);
+            $("#orangepay_auth").val(s.orange_money_settings.auth || '');
+            $("#orangepay_image").val(s.orange_money_settings.image || '');
+            $("#orangepay_isSandbox").val(s.orange_money_settings.isSandbox || false);
+            $("#orangepay_clientId").val(s.orange_money_settings.clientId || '');
+            $("#orangepay_clientSecret").val(s.orange_money_settings.clientSecret || '');
+            $("#orangepay_merchantKey").val(s.orange_money_settings.merchantKey || '');
+            $("#orangepay_notifyUrl").val(s.orange_money_settings.notifyUrl || '');
+            $("#orangepay_returnUrl").val(s.orange_money_settings.returnUrl || '');
+            $("#orangepay_cancelUrl").val(s.orange_money_settings.cancelUrl || '');
+            $("#orangepay_box").show();
+        }
+        var userDetails = CHECKOUT_DATA.user || {};
+        var sessionAdrsId = sessionStorage.getItem('addressId');
+        var takeaway_options = '<?php echo Session::get('takeawayOption'); ?>';
+        if (userDetails.shippingAddress && Array.isArray(userDetails.shippingAddress)) {
+            shippingAddress = userDetails.shippingAddress;
+            var isShipping = false;
+            shippingAddress.forEach((listval) => {
+                if (sessionAdrsId != '' && sessionAdrsId != null) {
+                    if (listval.id == sessionAdrsId) {
+                        $("#line_1").html(listval.address || '');
+                        $('#line_2').html((listval.locality || '') + " " + (listval.landmark || ''));
+                        $('#addressId').val(listval.id);
+                        $("#address_box").show();
+                        isShipping = true;
                     }
-
-                });
-                if (isShipping == false) {
-                    if (takeaway_options == "false" || takeaway_options == false) {
-                        // Only redirect if cart has items and delivery is required
-                        var cartItems = $('.product-item').length;
-                        if (cartItems > 0) {
-                            window.location.href = "{{ route('delivery-address.index') }}";
-                        }
-                    }
-                }
-            } else {
-                if (takeaway_options == "false" || takeaway_options == false) {
-                    // Only redirect if cart has items and delivery is required
-                    var cartItems = $('.product-item').length;
-                    if (cartItems > 0) {
-                        window.location.href = "{{ route('delivery-address.index') }}";
-                    }
-                }
-            }
-            if (userDetails.wallet_amount != undefined && userDetails.wallet_amount != '' && !isNaN(
-                    userDetails.wallet_amount)) {
-                wallet_amount = parseFloat(userDetails.wallet_amount);
-                $("#wallet").attr('disabled', false);
-                $("#user_wallet_amount").val(wallet_amount);
-            }
-            var wallet_balance = 0;
-            if (currencyAtRight) {
-                wallet_balance = parseFloat(wallet_amount).toFixed(decimal_degits) + "" +
-                    currentCurrency;
-            } else {
-                wallet_balance = currentCurrency + "" + parseFloat(wallet_amount).toFixed(
-                    decimal_degits);
-            }
-            $("#wallet_amount").html(wallet_balance);
-        });
-        if (main_restaurant_id) {
-            uservendorDetailsRef.where('vendorID', "==", main_restaurant_id).get().then(async function(
-                uservendorSnapshots) {
-                if (uservendorSnapshots.docs.length) {
-                    var userVendorDetails = uservendorSnapshots.docs[0].data();
-                    if (userVendorDetails && userVendorDetails.fcmToken) {
-                        fcmToken = userVendorDetails.fcmToken;
-                    }
-                   
                 }
             });
-        }
-  
-    }
-    async function manageInventory(products) {
-        for (let i = 0; i < products.length; i++) {
-            var item = products[i];
-            var product_id = item.id;
-            var quantity = item.quantity;
-            var variant_info = item.variant_info;
-            var productDoc = await database.collection('vendor_products').doc(product_id).get();
-            var productInfo = productDoc.data();
-            if (variant_info) {
-                var new_varients = [];
-                $.each(productInfo.item_attribute.variants, function(key, value) {
-                    if (value.variant_sku == variant_info.variant_sku && value.variant_quantity !=
-                        undefined && value.variant_quantity != '-1') {
-                        value.variant_quantity = value.variant_quantity - quantity;
-                        value.variant_quantity = (value.variant_quantity <= 0) ? 0 : value.variant_quantity;
-                        value.variant_quantity = value.variant_quantity.toString();
-                        new_varients.push(value);
-                    } else {
-                        new_varients.push(value);
-                    }
-                });
-                database.collection('vendor_products').doc(product_id).update({
-                    'item_attribute.variants': new_varients
-                });
-            } else {
-                if (productInfo.quantity != undefined && productInfo.quantity != '-1') {
-                    var new_quantity = productInfo.quantity - quantity;
-                    new_quantity = (new_quantity <= 0) ? 0 : new_quantity;
-                    database.collection('vendor_products').doc(product_id).update({
-                        'quantity': new_quantity
-                    });
-                }
+            if (isShipping == false && (takeaway_options == "false" || takeaway_options == false)) {
+                var cartItems = $('.product-item').length;
+                if (cartItems > 0) { window.location.href = "{{ route('delivery-address.index') }}"; }
             }
+        } else if (takeaway_options == "false" || takeaway_options == false) {
+            var cartItems = $('.product-item').length;
+            if (cartItems > 0) { window.location.href = "{{ route('delivery-address.index') }}"; }
         }
+        if (userDetails.wallet_amount != undefined && userDetails.wallet_amount != '' && !isNaN(parseFloat(userDetails.wallet_amount))) {
+            wallet_amount = parseFloat(userDetails.wallet_amount);
+            $("#wallet").attr('disabled', false);
+            $("#user_wallet_amount").val(wallet_amount);
+        }
+        var wallet_balance = currencyAtRight ? (parseFloat(wallet_amount).toFixed(decimal_degits) + "" + currentCurrency) : (currentCurrency + "" + parseFloat(wallet_amount).toFixed(decimal_degits));
+        $("#wallet_amount").html(wallet_balance);
+        if (userDetails.fcmToken) { fcmToken = userDetails.fcmToken; }
+        loadcurrencynew();
     }
-    async function getVendorUser(vendorUserId) {
-        var vendorUSerData = '';
-        await database.collection('users').where('id', "==", vendorUserId).get().then(async function(
-            uservendorSnapshots) {
-            if (uservendorSnapshots.docs.length) {
-                vendorUSerData = uservendorSnapshots.docs[0].data();
-            }
-        });
-        return vendorUSerData;
+    function manageInventory(products) {
+        // Inventory updates handled server-side on place-order (MySQL)
     }
     async function finalCheckout() {
         var payment_method = $('input[name="payment_method"]:checked').val();
@@ -849,13 +615,12 @@
         var id = $('.count-number-input-cart').attr('data-id');
         var quantity = $('.count_number_' + id).val();
         var stock_quantity = $('.count-number-input-cart').attr('data-vqty');
-        userDetailsRef.get().then(async function(userSnapshots) {
-            var vendorID = $("#main_vendor_id").val();
-            var userDetails = userSnapshots.docs[0].data();
-            vendorDetailsRef.where('id', "==", vendorID).get().then(async function(vendorSnapshots) {
-                var vendorDetails = vendorSnapshots.docs[0].data();
+        var userDetails = CHECKOUT_DATA.user || {};
+        var vendorID = $("#main_vendor_id").val();
+        var vendorDetails = (CHECKOUT_DATA.vendor && (String(CHECKOUT_DATA.vendor.id) === String(vendorID))) ? CHECKOUT_DATA.vendor : CHECKOUT_DATA.vendor;
+        var vendorUser = CHECKOUT_DATA.vendorUser || null;
+        (function runFinalCheckout() {
                 if (vendorDetails) {
-                    var vendorUser = await getVendorUser(vendorDetails.author);
                     var products = [];
                     $(".product-item").each(function(index) {
                         product_id = $(this).attr("data-id");
@@ -896,7 +661,7 @@
                             'category_id': category_id
                         })
                     });
-                    manageInventory(products);
+                    // Inventory updated server-side on place-order
                     var address = '';
                     shippingAdrs = userDetails.shippingAddress;
                     addressId = $('#addressId').val();
@@ -911,7 +676,7 @@
                     var authorEmail = userDetails.email;
                     var couponCode = $("#coupon_code_main").val();
                     var couponId = $("#coupon_id").val();
-                    var createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    var createdAt = new Date().toISOString();
                     var discount = $("#discount_amount").val();
                     var driver = [];
                     var vendor = vendorDetails;
@@ -1007,51 +772,76 @@
                             }
                         });
                     } else if (payment_method == "cod") {
-    var order_json = {
-        authorID: authorID,
-        couponCode: couponCode,
-        couponId: couponId,
-        discount: discount,
-        id: id_order,
-        products: products,
-        status: status,
-        vendorID: vendorDetails.id,
-        deliveryCharge: deliveryCharge,
-        tip_amount: tip_amount,
-        adminCommissionType: adminCommissionType,
-        adminCommission: adminCommission,
-        take_away: take_away,
-        tax_label: tax_label,
-        tax: tax,
-        specialDiscount: specialDiscount,
-        scheduleTime: scheduleTime,
-        subject: subject,
-        message: message,
-        address: address
-    };
-    $.ajax({
-        type: 'POST',
-        url: "<?php echo route('order-proccessing'); ?>",
-        data: {
-            _token: '<?php echo csrf_token(); ?>',
-            order_json: order_json,
-            payment_method: payment_method,
-            authorName: authorName,
-            total_pay: total_pay,
-            currencyData: currencyData
-        },
-                                success: function(data) {
-                            data = JSON.parse(data);
-                            $('#cart_list').html(data.html);
-                            loadcurrencynew();
-                            
-                            // Add a small delay to ensure order is created in Firebase
-                            setTimeout(function() {
-                                window.location.href = "<?php echo url('success'); ?>";
-                            }, 1000);
-                        }
-    });
-}else if (payment_method == "mercadopago") {
+                        var order_json = {
+                            authorID: authorID,
+                            couponCode: couponCode,
+                            couponId: couponId,
+                            discount: discount,
+                            id: id_order,
+                            products: products,
+                            status: status,
+                            vendorID: vendorDetails.id,
+                            deliveryCharge: deliveryCharge,
+                            tip_amount: tip_amount,
+                            adminCommissionType: adminCommissionType,
+                            adminCommission: adminCommission,
+                            take_away: take_away,
+                            tax_label: tax_label,
+                            tax: tax,
+                            specialDiscount: specialDiscount,
+                            scheduleTime: scheduleTime,
+                            address: address,
+                            author: author,
+                            vendor: vendorDetails,
+                            taxSetting: taxSetting,
+                            total_pay: parseFloat(total_pay) || 0,
+                            toPayAmount: parseFloat(total_pay) || 0
+                        };
+                        $.ajax({
+                            type: 'POST',
+                            url: CHECKOUT_PLACE_ORDER_URL,
+                            data: { _token: '<?php echo csrf_token(); ?>', order_json: JSON.stringify(order_json) },
+                            success: function(placeRes) {
+                                if (placeRes && placeRes.success) {
+                                    $.ajax({
+                                        type: 'POST',
+                                        url: "<?php echo route('order-proccessing'); ?>",
+                                        data: {
+                                            _token: '<?php echo csrf_token(); ?>',
+                                            order_json: order_json,
+                                            payment_method: payment_method,
+                                            authorName: authorName,
+                                            total_pay: total_pay,
+                                            currencyData: currencyData
+                                        },
+                                        success: function(data) {
+                                            var d = typeof data === 'object' ? data : (typeof data === 'string' ? JSON.parse(data) : {});
+                                            if (d.html) { $('#cart_list').html(d.html); }
+                                            loadcurrencynew();
+                                            $.ajax({
+                                                type: 'POST',
+                                                url: "<?php echo route('order-complete'); ?>",
+                                                data: { _token: '<?php echo csrf_token(); ?>', fcm: fcmToken, authorName: authorName, subject: subject, message: message },
+                                                success: function() {
+                                                    $.ajax({
+                                                        type: 'POST',
+                                                        url: "<?php echo route('store-order-session'); ?>",
+                                                        data: { _token: '<?php echo csrf_token(); ?>', order_id: id_order, payment_method: payment_method },
+                                                        success: function() { setTimeout(function() { window.location.href = "<?php echo url('success'); ?>"; }, 500); }
+                                                    });
+                                                }
+                                            });
+                                        }
+                                    });
+                                } else {
+                                    Swal.fire({ text: (placeRes && placeRes.message) || 'Failed to place order', icon: 'error' });
+                                }
+                            },
+                            error: function(xhr) {
+                                Swal.fire({ text: (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to place order', icon: 'error' });
+                            }
+                        });
+                    } else if (payment_method == "mercadopago") {
                         var mercadopago_public_key = $("#mercadopago_public_key").val();
                         var mercadopago_access_token = $("#mercadopago_access_token").val();
                         var mercadopago_isSandbox = $("#mercadopago_isSandbox").val();
@@ -1607,163 +1397,82 @@
                                 'location': location
                             };
                         }
-                        database.collection('restaurant_orders').doc(id_order).set({
-                            'address': address,
-                            'author': author,
-                            'authorID': authorID,
-                            'couponCode': couponCode,
-                            'couponId': couponId,
-                            'couponId': couponId,
-                            'discount': parseFloat(discount),
-                            "createdAt": createdAt,
-                            'id': id_order,
-                            'products': products,
-                            'status': status,
-                            'vendor': vendorDetails,
-                            'vendorID': vendorDetails.id,
-                            'deliveryCharge': deliveryCharge,
-                            'tip_amount': tip_amount,
-                            'adminCommission': adminCommission,
-                            'adminCommissionType': adminCommissionType,
-                            'payment_method': payment_method,
-                            'takeAway': take_away,
-                            "taxSetting": taxSetting,
-                            "tax_label": tax_label,
-                            "tax": tax,
-                            "notes": notes,
-                            "specialDiscount": specialDiscount,
+                        var orderPayload = {
+                            address: address,
+                            author: author,
+                            authorID: authorID,
+                            couponCode: couponCode,
+                            couponId: couponId,
+                            discount: parseFloat(discount) || 0,
+                            id: id_order,
+                            products: products,
+                            status: status,
+                            vendor: vendorDetails,
+                            vendorID: vendorDetails.id,
+                            deliveryCharge: deliveryCharge,
+                            tip_amount: tip_amount,
+                            adminCommission: adminCommission,
+                            adminCommissionType: adminCommissionType,
+                            payment_method: payment_method,
+                            take_away: take_away,
+                            taxSetting: taxSetting,
+                            tax_label: tax_label,
+                            tax: tax,
+                            notes: notes,
+                            specialDiscount: specialDiscount,
                             scheduleTime: scheduleTime,
-                        }).then(function(result) {
-                            var sendnotification = "<?php echo url('/'); ?>";
-                            $.ajax({
-                                type: 'POST',
-                                url: "<?php echo route('order-complete'); ?>",
-                                data: {
-                                    _token: '<?php echo csrf_token(); ?>',
-                                    'fcm': fcmToken,
-                                    'authorName': authorName,
-                                    'subject': subject,
-                                    'message': message
-                                },
-                                success: async function(data) {
-                                    if (payment_method == "wallet") {
-                                        wallet_amount = wallet_amount - total_pay;
-                                        database.collection('users').doc(userId).update({
-                                            'wallet_amount': wallet_amount
-                                        }).then(async function(
-                                            result) {
-                                            walletId = database.collection("tmp").doc().id;
-                                            database.collection('wallet').doc(walletId).set({
-                                                'amount': parseFloat(total_pay),
-                                                'date': createdAt,
-                                                'id': walletId,
-                                                'isTopUp': false,
-                                                'order_id': id_order,
-                                                'payment_method': "Wallet",
-                                                'payment_status': 'success',
-                                                'serviceType': '',
-                                                'user_id': authorID
-                                            }).then(
-                                                async function(result) {
-                                                    $('#cart_list').html(data.html);
-                                                    loadcurrencynew();
-                                                    var emailUserData =
-                                                        await sendMailData(
-                                                            authorEmail,
-                                                            authorName,
-                                                            id_order,
-                                                            address,
-                                                            payment_method,
-                                                            products,
-                                                            couponCode,
-                                                            discount,
-                                                            specialDiscount,
-                                                            taxSetting,
-                                                            deliveryCharge,
-                                                            tip_amount
-                                                        );
-                                                    if (vendorUser && vendorUser != undefined) {
-                                                        var emailVendorData =
-                                                            await sendMailData(
-                                                                vendorUser
-                                                                .email,
-                                                                vendorUser
-                                                                .firstName +
-                                                                ' ' +
-                                                                vendorUser
-                                                                .lastName,
-                                                                id_order,
-                                                                address,
-                                                                payment_method,
-                                                                products,
-                                                                couponCode,
-                                                                discount,
-                                                                specialDiscount,
-                                                                taxSetting,
-                                                                deliveryCharge,
-                                                                tip_amount
-                                                            );
-                                                    }
-                                                    // Add a small delay to ensure order is created in Firebase
-                                                    setTimeout(function() {
-                                                        window.location.href = "<?php echo url('success'); ?>";
-                                                    }, 1000);
-                                                });
-                                        });
-                                    } else {
-                                        $('#cart_list').html(data.html);
-                                        var emailUserData =
-                                            await sendMailData(
-                                                authorEmail, authorName,
-                                                id_order, address,
-                                                payment_method,
-                                                products, couponCode,
-                                                discount,
-                                                specialDiscount,
-                                                taxSetting,
-                                                deliveryCharge,
-                                                tip_amount);
-                                        if (vendorUser && vendorUser != undefined) {
-                                            var emailVendorData =
-                                                await sendMailData(
-                                                    vendorUser.email,
-                                                    vendorUser
-                                                    .firstName + ' ' +
-                                                    vendorUser.lastName,
-                                                    id_order, address,
-                                                    payment_method,
-                                                    products,
-                                                    couponCode,
-                                                    discount,
-                                                    specialDiscount,
-                                                    taxSetting,
-                                                    deliveryCharge,
-                                                    tip_amount);
+                            total_pay: parseFloat(total_pay) || 0,
+                            toPayAmount: parseFloat(total_pay) || 0
+                        };
+                        $.ajax({
+                            type: 'POST',
+                            url: CHECKOUT_PLACE_ORDER_URL,
+                            data: {
+                                _token: '<?php echo csrf_token(); ?>',
+                                order_json: JSON.stringify(orderPayload)
+                            },
+                            success: function(placeRes) {
+                                if (placeRes && placeRes.success) {
+                                    $.ajax({
+                                        type: 'POST',
+                                        url: "<?php echo route('order-complete'); ?>",
+                                        data: {
+                                            _token: '<?php echo csrf_token(); ?>',
+                                            fcm: fcmToken,
+                                            authorName: authorName,
+                                            subject: subject,
+                                            message: message
+                                        },
+                                        success: function(data) {
+                                            var d = typeof data === 'object' ? data : (typeof data === 'string' ? JSON.parse(data) : {});
+                                            if (d.html) { $('#cart_list').html(d.html); }
+                                            loadcurrencynew();
+                                            $.ajax({
+                                                type: 'POST',
+                                                url: "<?php echo route('store-order-session'); ?>",
+                                                data: {
+                                                    _token: '<?php echo csrf_token(); ?>',
+                                                    order_id: id_order,
+                                                    payment_method: payment_method
+                                                },
+                                                success: function() {
+                                                    setTimeout(function() { window.location.href = "<?php echo url('success'); ?>"; }, 500);
+                                                }
+                                            });
                                         }
-                                        // Store order data in session for success page
-                                        $.ajax({
-                                            type: 'POST',
-                                            url: "<?php echo route('store-order-session'); ?>",
-                                            data: {
-                                                _token: '<?php echo csrf_token(); ?>',
-                                                order_id: id_order,
-                                                payment_method: payment_method
-                                            },
-                                            success: function(sessionData) {
-                                                // Add a small delay to ensure order is created in Firebase
-                                                setTimeout(function() {
-                                                    window.location.href = "<?php echo url('success'); ?>";
-                                                }, 1000);
-                                            }
-                                        });
-                                    }
+                                    });
+                                } else {
+                                    Swal.fire({ text: (placeRes && placeRes.message) || 'Failed to place order', icon: 'error' });
                                 }
-                            });
+                            },
+                            error: function(xhr) {
+                                var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Failed to place order';
+                                Swal.fire({ text: msg, icon: 'error' });
+                            }
                         });
                     }
                 }
-            });
-        });
+        })();
     }
     //tip_amount
     $(document).on("click", '#Other_tip', function(event) {

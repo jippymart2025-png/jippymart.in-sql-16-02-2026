@@ -4,36 +4,19 @@
 @include('layouts.header')
 <div class="siddhi-home-page">
 
-    <!-- Mobile Filter Section -->
-    <!-- <div class="bg-primary px-3 mobile-filter pb-3 section-content">
-        <div class="container">
-            <div class="row align-items-center py-3">
-                <div class="col-md-9 col-sm-9">
-                    <div class="input-group rounded-pill shadow-sm overflow-hidden bg-white">
-                        <div class="input-group-prepend">
-                            <button class="border-0 btn btn-outline-secondary text-dark bg-transparent px-3">
-                                <i class="feather-search"></i>
-                            </button>
-                        </div>
-                        <input type="text" class="shadow-none border-0 form-control pl-0" placeholder="Search for vendors or dishes">
-                    </div>
-                </div>
-                <div class="col-md-3 col-sm-3 text-right">
-                    <a class="btn btn-light rounded-pill font-weight-bold" href="{{ url('search') }}">
-                        <i class="feather-filter mr-2"></i>{{ trans('lang.filter') }}
-    </a>
-</div>
-</div>
-</div>
-</div> -->
-    <!-- Banner Section -->
+    <!-- Restaurant zone check: show only when user's zone has at least one restaurant (same as Mart) -->
+    <div id="home-checking" class="container py-5 text-center">
+        <p class="text-muted">Checking availability in your area...</p>
+    </div>
+    <div id="home-content" style="display: none;">
 
+    <!-- Banner Section -->
     <div class="ecommerce-banner multivendor-banner section-content">
-        <div class="ecommerce-inner">
-            <div class="" id="top_banner"></div>
+        <div class="container">
+            <div id="top_banner"></div>
         </div>
     </div>
-    <div class="" style="padding: 10px; width: 100%">
+    <div style="padding: 10px; width: 100%">
 
     </div>
     <div class="ecommerce-content multi-vendore-content section-content">
@@ -41,7 +24,7 @@
         <section class="top-categories-section">
             <div class="container">
                 <div class="title d-flex align-items-center">
-                    <h5>{{ trans('lang.top_categories') }}</h5>
+                    <h5>Categories</h5>
                     <span class="see-all ml-auto">
                         <a href="{{ url('categories') }}">{{ trans('lang.see_all') }}</a>
                     </span>
@@ -52,7 +35,7 @@
         <section class="most-popular-store-section">
             <div class="container">
                 <div class="title d-flex align-items-center">
-                    <h5>{{ trans('lang.popular') }} {{ trans('lang.restaurants') }}</h5>
+                    <h5>Best Restaurants</h5>
                     <span class="see-all ml-auto">
                         <a href="{{ route('restaurants', 'popular=yes') }}">{{ trans('lang.see_all') }}</a>
                     </span>
@@ -197,6 +180,18 @@
         <div class="zone-content text-center text-center font-weight-bold text-danger">
             <h3 class="title">{{ trans('lang.zone_error_title') }}</h3>
             <h6 class="text">{{ trans('lang.zone_error_text') }}</h6>
+        </div>
+    </div>
+    </div>
+    <!-- Shown when user's zone has no restaurant -->
+    <div id="home-not-available-message" class="container py-5 text-center" style="display: none;">
+        <div class="bg-white rounded shadow-lg border p-5 d-inline-block text-left h-80">
+            <h2 class="h4 font-weight-bold text-dark mb-3">There is no restaurant in this area</h2>
+            <p class="text-secondary mb-4">Your current zone is not served by any restaurant. Please try a different location to browse and order.</p>
+            <div class="d-flex flex-column flex-sm-row gap-2 justify-content-center">
+                <a href="" class="btn btn-primary">Change location</a>
+                <a href="{{ url('/') }}" class="btn btn-green">Go to Home</a>
+            </div>
         </div>
     </div>
 </div>
@@ -470,7 +465,7 @@
         color: #007bff;
         cursor: pointer;
     }
-  
+
     .restaurant-location {
         display: flex;
         align-items: center;
@@ -489,6 +484,7 @@
         height: 100%;
     }
     .restaurant-location .location-text {
+        color: #000000;
         flex: 1;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -712,26 +708,21 @@
     .top-categories-slider .top-cat-list {
         margin: 0 5px;
     }
-    
+
     /* Banner Slider Styles */
     #top_banner {
         position: relative;
         overflow: hidden;
     }
-    
-    #top_banner .banner-item {
-        position: relative;
-        width: 100%;
-        height: 450px;
-        overflow: hidden;
-    }
-    
-    #top_banner .banner-img {
+
+    #top_banner .banner-img a {
+        display: block;
         width: 100%;
         height: 100%;
-        position: relative;
+        padding: 10px;
+        text-decoration: none;
     }
-    
+
     #top_banner .banner-img img {
         width: 100%;
         height: 100%;
@@ -739,43 +730,35 @@
         object-position: center;
         display: block;
     }
-    
-    #top_banner .banner-img a {
-        display: block;
-        width: 100%;
-        height: 100%;
-        text-decoration: none;
-    }
-    
     /* Slick slider customizations */
     #top_banner .slick-slide {
-        height: 600px;
+        height: 450px;
     }
-    
+
     #top_banner .slick-dots {
         bottom: 15px;
-        z-index: 10;
+        z-index: 8;
     }
-    
+
     #top_banner .slick-dots li button:before {
         color: white;
         font-size: 12px;
         opacity: 0.7;
     }
-    
+
     #top_banner .slick-dots li.slick-active button:before {
         opacity: 1;
         color: #007F73;
     }
-    
+
     /* Navigation arrows removed - using dots only */
-    
+
     /* Responsive banner styles */
     @media (max-width: 768px) {
         #top_banner .banner-item {
             height: 350px;
         }
-        
+
         #top_banner .slick-slide {
             height: 350px;
         }
@@ -972,33 +955,6 @@
         }
     }
 
-    /* .footer-about .footer-social {
-        display: flex;
-        gap: 16px;
-        margin-top: 30px;
-    } */
-    /* .footer-about .footer-social .btn {
-        width: 40px;
-        height: 40px;
-        border-radius: 50px;
-        font-size: 20px;
-        background: #fff;
-        color: #fff !important;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: 0 !important; /* gap handles spacing */
-        /* box-shadow: 0 2px 8px rgba(0,0,0,0.08); */
-        /* transition: transform 0.2s; */
-    /* } */ */
-    /* .footer-about .footer-social .btn:hover {
-        transform: translateY(-2px) scale(1.08);
-        opacity: 0.85;
-    } */
-    /* .footer-about .footer-social .btn.fb-icon { background: #3b5998; border-color: #3b5998; }
-    .footer-about .footer-social .btn.insta-icon { background: linear-gradient(45deg, #405de6, #5851db, #833ab4, #c13584, #e1306c, #fd1d1d); }
-    .footer-about .footer-social .btn.youtube-icon { background: #c4302b; border-color: #c4302b; } */
-    /* .footer-about .footer-social .btn.twitter-icon { background: #1DA1F2; border-color: #1DA1F2; } */
 
     .footer-about .footer-social {
         display: flex;
@@ -1037,17 +993,25 @@
     }
 
 </style>
-<script src="{{ asset('js/geofirestore.js') }}"></script>
-<script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
 <script type="text/javascript" src="{{ asset('vendor/swiper/swiper.min.js') }}"></script>
 <script src="{{ asset('js/restaurant-status.js') }}"></script>
 
+@php
+    $homeInitialData = $initialData ?? [
+        'globalSettings' => [],
+        'RestaurantNearBy' => [],
+        'placeHolderImage' => [],
+        'currency' => ['symbol' => '₹', 'symbolAtRight' => false, 'decimal_degits' => 0],
+        'zones' => [],
+    ];
+@endphp
 <script type="text/javascript">
     jQuery("#data-table_processing").show();
 
-    var firestore = firebase.firestore();
-    var database = firestore; // Alias for compatibility
-    var geoFirestore = new GeoFirestore(firestore);
+    // Home API base (MySQL-backed, replaces Firebase)
+    var HOME_API_BASE = '{{ url("home-api") }}';
+    var initialData = @json($homeInitialData);
+
     var vendorId;
     var ref;
     var append_list = '';
@@ -1058,96 +1022,83 @@
     var offers_coupons = '';
     var appName = '';
     var popularStoresList = [];
-    var currentCurrency = '';
-    var currencyAtRight = false;
+    var currentCurrency = initialData.currency && initialData.currency.symbol ? initialData.currency.symbol : '₹';
+    var currencyAtRight = initialData.currency && initialData.currency.symbolAtRight;
     var VendorNearBy = '';
-    var pagesize = 12; // Reduced from 20000 to 12 for initial load
-    var initialLoadSize = 12; // Load only 12 restaurants initially
-    var loadMoreSize = 12; // Load 12 more each time
+    var pagesize = 12;
+    var initialLoadSize = 12;
+    var loadMoreSize = 12;
     var offest = 1;
     var end = null;
     var endarray = [];
     var start = null;
-    var allVendorsData = []; // Store all vendors data
-    var loadMoreEnabled = true; // Enable load more functionality
+    var allVendorsData = [];
+    var loadMoreEnabled = true;
     var vendorIds = [];
     var priceData = {};
-    var DriverNearByRef = database.collection('settings').doc('RestaurantNearBy');
-    var itemCategoriesref = database.collection('vendor_categories').where('publish', '==', true).limit(6);
-    var vendorsref = geoFirestore.collection('vendors');
-    var productref = database.collection('vendor_products').where('publish', '==', true);
-    var bannerref = database.collection('menu_items').where("is_publish", "==", true).orderBy('set_order', 'asc');
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
     var currentDate = new Date();
     var inValidVendors = new Set();
-    var decimal_degits = 0;
-    var isSelfDeliveryGlobally = false;
-    var refGlobal = database.collection('settings').doc("globalSettings");
-    refGlobal.get().then(async function(
-        settingSnapshots) {
-        if (settingSnapshots.data()) {
-            var settingData = settingSnapshots.data();
-            if (settingData.isSelfDelivery) {
-                isSelfDeliveryGlobally = true;
+    var decimal_degits = initialData.currency && initialData.currency.decimal_degits != null ? initialData.currency.decimal_degits : 0;
+    var isSelfDeliveryGlobally = !!(initialData.globalSettings && initialData.globalSettings.isSelfDelivery);
+    var subscriptionModel = localStorage.getItem('subscriptionModel');
+    var restaurant_available_in_zone = null; // set after zone check (true/false); gates callStore when false
+
+    // Apply global settings from MySQL
+    (function applyInitialSettings() {
+        var settingData = initialData.globalSettings || {};
+        if (settingData.favicon) {
+            setCookie('favicon', settingData.favicon, 365);
+            var faviconLink = document.getElementById('favicon-link');
+            if (faviconLink) {
+                faviconLink.href = settingData.favicon.replace('images/', 'images%2F');
+            } else {
+                var link = document.createElement('link');
+                link.rel = 'icon';
+                link.type = 'image/png';
+                link.id = 'favicon-link';
+                link.href = settingData.favicon.replace('images/', 'images%2F');
+                document.head.appendChild(link);
             }
         }
-    })
-    refCurrency.get().then(async function(snapshots) {
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        if (currencyData.decimal_degits) {
-            decimal_degits = currencyData.decimal_degits;
+        if (settingData.meta_title) {
+            setCookie('meta_title', settingData.meta_title, 365);
+            document.title = settingData.meta_title;
         }
-    });
+        if (settingData.applicationName) {
+            setCookie('application_name', settingData.applicationName, 365);
+        }
+        if (settingData.website_color) {
+            setCookie('section_color', settingData.website_color, 365);
+        }
+    })();
 
-    var placeholderImageRef = database.collection('settings').doc('placeHolderImage');
-    var placeholderImageSrc = '';
-    placeholderImageRef.get().then(async function(placeholderImageSnapshots) {
-        var placeHolderImageData = placeholderImageSnapshots.data();
-        placeholderImageSrc = placeHolderImageData.image;
-    })
-    var subscriptionModel = localStorage.getItem('subscriptionModel');
-    var refs = database.collection('vendors').where('title', '!=', '').orderBy('title').limit(pagesize);
-    var couponsRef = database.collection('coupons').where('isEnabled', '==', true).orderBy("expiresAt").startAt(
-        new Date()).limit(4);
+    var placeholderImageSrc = (initialData.placeHolderImage && initialData.placeHolderImage.image) ? initialData.placeHolderImage.image : '{{ asset("img/placeholder.png") }}';
+    var placeholderImage = placeholderImageSrc;
 
-    // Add these variables at the top with other declarations
     var deliveryOptionsCache = new Map();
-    var globalDeliverySettings = null;
+    var globalDeliverySettings = initialData.globalSettings || null;
     var deliveryChargeSettings = null;
 
-    // Function to fetch global delivery settings
     async function fetchGlobalDeliverySettings() {
         try {
-            const globalSettingsDoc = await database.collection('settings').doc('globalSettings').get();
-            const deliveryChargeDoc = await database.collection('settings').doc('DeliveryCharge').get();
-
-            if (globalSettingsDoc.exists) {
-                globalDeliverySettings = globalSettingsDoc.data();
+            const r = await fetch(HOME_API_BASE + '/settings');
+            if (r.ok) {
+                const data = await r.json();
+                globalDeliverySettings = data.globalSettings || null;
+                deliveryChargeSettings = data.DeliveryCharge || null;
             }
-
-            if (deliveryChargeDoc.exists) {
-                deliveryChargeSettings = deliveryChargeDoc.data();
-            }
-
-        } catch (error) {
-        }
+        } catch (e) {}
     }
 
-
-    // Function to get vendor delivery details
     async function getVendorDeliveryDetails(vendorId) {
         if (deliveryOptionsCache.has(vendorId)) {
             return deliveryOptionsCache.get(vendorId);
         }
-
         try {
-            const vendorDoc = await database.collection('vendors').doc(vendorId).get();
-            if (!vendorDoc.exists) return null;
-
-            const vendorData = vendorDoc.data();
-            const deliveryDetails = {
+            const r = await fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(vendorId));
+            if (!r.ok) return null;
+            const vendorData = await r.json();
+            var deliveryDetails = {
                 isSelfDelivery: vendorData.isSelfDelivery || false,
                 deliveryCharge: vendorData.deliveryCharge || 0,
                 minimumDeliveryCharge: vendorData.minimumDeliveryCharge || 0,
@@ -1158,11 +1109,9 @@
                 thirdPartyDelivery: vendorData.thirdPartyDelivery || false,
                 thirdPartyDeliveryService: vendorData.thirdPartyDeliveryService || '',
             };
-
-            // Cache the delivery details
             deliveryOptionsCache.set(vendorId, deliveryDetails);
             return deliveryDetails;
-        } catch (error) {
+        } catch (e) {
             return null;
         }
     }
@@ -1194,104 +1143,66 @@
     }
 
     // Update event handlers
+    async function checkVendors() {
+        var expiredStores = new Set();
+        try {
+            var r = await fetch(HOME_API_BASE + '/expired-vendors');
+            if (r.ok) {
+                var arr = await r.json();
+                arr.forEach(function(id) { expiredStores.add(id); });
+            }
+        } catch (e) {}
+        return expiredStores;
+    }
+
+    async function fetchVendorPriceData() {
+        return {};
+    }
+
     $(document).ready(async function() {
-        // ... existing ready handler code ...
-
-        // Fetch delivery settings
         await fetchGlobalDeliverySettings();
-
     });
 
-    function getBanners() {
-        // Check if user_zone_id is available
-        if (!user_zone_id) {
-            return;
-        }
-
+    async function getBanners() {
         var available_stores = [];
-        geoFirestore.collection('vendors').where('zoneId', '==', user_zone_id).get().then(async function(snapshots) {
-            snapshots.docs.forEach((doc) => {
-                if (!inValidVendors.has(doc.id)) {
-                    available_stores.push(doc.id);
+        if (user_zone_id) {
+            try {
+                var r = await fetch(HOME_API_BASE + '/vendor-ids-in-zone?zone_id=' + encodeURIComponent(user_zone_id));
+                if (r.ok) {
+                    var ids = await r.json();
+                    ids.forEach(function(id) {
+                        if (!inValidVendors.has(id)) available_stores.push(id);
+                    });
                 }
-            });
-        });
-        
-        var position1_banners = [];
-        
-        // Filter banners by user's zone ID - using simpler query to avoid index issues
-        // Create a new reference without orderBy to avoid composite index requirement
-        var zoneBannerRef = database.collection('menu_items').where('zoneId', '==', user_zone_id).where('is_publish', '==', true);
-        zoneBannerRef.get().then(async function(banners) {
-            
-            banners.docs.forEach((banner) => {
-                var bannerData = banner.data();
-                var redirect_type = '';
-                var redirect_id = '';
-                
-                
-                // Only process banners with position 'top' and matching zone
-                if (bannerData.position == 'top' && bannerData.zoneId == user_zone_id) {
-                    if (bannerData.hasOwnProperty('redirect_type')) {
-                        redirect_type = bannerData.redirect_type;
-                        redirect_id = bannerData.redirect_id;
-                    }
-                    var object = {
-                        'photo': bannerData.photo,
-                        'redirect_type': redirect_type,
-                        'redirect_id': redirect_id,
-                        'restaurant_slug': bannerData.restaurant_slug || '',
-                        'zone_slug': bannerData.zone_slug || '',
-                        'set_order': bannerData.set_order || 0
-                    }
-                    
-                    // Log banner data for debugging
-                    position1_banners.push(object);
-                } else {
-                }
-            });
-            
-            // Sort banners by set_order on client side
-            position1_banners.sort((a, b) => (a.set_order || 0) - (b.set_order || 0));
-            
+            } catch (e) {}
+        }
+        try {
+            var position1_banners = [];
+            if (user_zone_id) {
+                var br = await fetch(HOME_API_BASE + '/banners?zone_id=' + encodeURIComponent(user_zone_id));
+                position1_banners = br.ok ? await br.json() : [];
+            }
+            if (!position1_banners.length && initialData.banners && initialData.banners.length) {
+                position1_banners = initialData.banners;
+            }
+            if (!position1_banners.length && user_zone_id) {
+                var br = await fetch(HOME_API_BASE + '/banners');
+                position1_banners = br.ok ? await br.json() : [];
+            }
+            position1_banners.sort(function(a, b) { return (a.set_order || 0) - (b.set_order || 0); });
             if (position1_banners.length > 0) {
-                // Process banners asynchronously to handle missing restaurant data
                 processBannersAsync(position1_banners, available_stores);
             } else {
                 $('.ecommerce-banner').remove();
             }
-            setTimeout(function() {
-                slickcatCarousel();
-            }, 200)
-        }).catch(function(error) {
-            // Fallback: try without zone filter if the query fails
-            bannerref.get().then(async function(fallbackBanners) {
-                var fallback_banners = [];
-                fallbackBanners.docs.forEach((banner) => {
-                    var bannerData = banner.data();
-                    if (bannerData.position == 'top') {
-                        var object = {
-                            'photo': bannerData.photo,
-                            'redirect_type': bannerData.redirect_type || '',
-                            'redirect_id': bannerData.redirect_id || '',
-                            'restaurant_slug': bannerData.restaurant_slug || '',
-                            'zone_slug': bannerData.zone_slug || ''
-                        }
-                        fallback_banners.push(object);
-                    }
-                });
-                
-                if (fallback_banners.length > 0) {
-                    // Process fallback banners asynchronously
-                    processBannersAsync(fallback_banners, available_stores);
-                } else {
-                    $('.ecommerce-banner').remove();
-                }
-                setTimeout(function() {
-                    slickcatCarousel();
-                }, 200)
-            });
-        });
+            setTimeout(function() { slickcatCarousel(); }, 200);
+        } catch (e) {
+            if (initialData.banners && initialData.banners.length) {
+                processBannersAsync(initialData.banners, []);
+            } else {
+                $('.ecommerce-banner').remove();
+            }
+        }
     }
 
 
@@ -1696,7 +1607,8 @@
         // Rating badges are now included in the main HTML structure
 
         // Create restaurant detail page URL
-        var restaurantUrl = "/restaurant/" + restaurant.id + "/" + (restaurant.restaurant_slug || 'restaurant') + "/" + (restaurant.zone_slug || 'zone');
+        // var restaurantUrl = "/restaurant/" + restaurant.id + "/" + (restaurant.restaurant_slug || 'restaurant') + "/" + (restaurant.zone_slug || 'zone');
+        var restaurantUrl = "/restaurant/" + (restaurant.zone_slug || 'zone') + "/" + (restaurant.restaurant_slug || 'restaurant');
 
         return `
             <div class="restaurant-card" onclick="window.location.href='${restaurantUrl}'">
@@ -1762,7 +1674,7 @@
                     },
                     function(error) {
                         let errorMessage = "Unable to get your location";
-                        
+
                         switch(error.code) {
                             case error.PERMISSION_DENIED:
                                 errorMessage = "Location access denied. Please allow location access or set location manually.";
@@ -1774,8 +1686,8 @@
                                 errorMessage = "Location request timed out.";
                                 break;
                         }
-                        
-                        
+
+
                         // Show user-friendly message
                         if (typeof Swal !== 'undefined') {
                             Swal.fire({
@@ -1797,7 +1709,7 @@
                         } else {
                             alert(errorMessage);
                         }
-                        
+
                         // Try to use a default location as fallback
                         tryFallbackLocation().then(resolve).catch(() => {
                             showLocationError();
@@ -1817,76 +1729,83 @@
         });
     }
 
-    // Function to get user zone ID (moved from footer.blade.php)
-    async function getUserZoneId() {
-        if (!address_lat || !address_lng) {
-            return;
+    function setHomeVisibility(restaurantAvailable) {
+        jQuery("#data-table_processing").hide();
+        var checkingEl = document.getElementById('home-checking');
+        var contentEl = document.getElementById('home-content');
+        var messageEl = document.getElementById('home-not-available-message');
+        if (checkingEl) { checkingEl.style.display = 'none'; }
+        if (!contentEl || !messageEl) return;
+        if (restaurantAvailable) {
+            contentEl.style.display = '';
+            messageEl.style.display = 'none';
+        } else {
+            contentEl.style.display = 'none';
+            messageEl.style.display = 'block';
         }
+    }
 
+    async function checkRestaurantInZone(zoneId) {
+        if (!zoneId || typeof zoneId !== 'string' || String(zoneId).trim() === '') return false;
         try {
-            var zone_list = [];
-            var snapshots = await database.collection('zone').where("publish", "==", true).get();
+            var url = HOME_API_BASE + '/check-restaurant-zone?zone_id=' + encodeURIComponent(String(zoneId).trim());
+            var res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            var data = res.ok ? await res.json() : {};
+            var available = !!(data && data.restaurant_available === true);
+            restaurant_available_in_zone = available;
+            return available;
+        } catch (e) {
+            restaurant_available_in_zone = false;
+            return false;
+        }
+    }
 
-            if (snapshots.docs.length > 0) {
-                snapshots.docs.forEach((snapshot) => {
-                    var zone_data = snapshot.data();
-                    zone_data.id = snapshot.id;
-                    zone_list.push(zone_data);
-                });
+    async function onZoneReadyThenCallStore() {
+        if (!user_zone_id) return;
+        var available = await checkRestaurantInZone(user_zone_id);
+        restaurant_available_in_zone = available;
+        setHomeVisibility(available);
+        if (available) setTimeout(function() { callStore(); }, 1000);
+    }
+
+    async function getUserZoneId() {
+        if (!address_lat || !address_lng) return;
+        try {
+            var zone_list = initialData.zones && initialData.zones.length ? initialData.zones : [];
+            if (!zone_list.length) {
+                var zr = await fetch(HOME_API_BASE + '/zones');
+                if (zr.ok) zone_list = await zr.json();
             }
-
-            if (zone_list.length > 0) {
-
-                for (i = 0; i < zone_list.length; i++) {
-                    var zone = zone_list[i];
-                    var vertices_x = [];
-                    var vertices_y = [];
-
-                    if (zone.area && zone.area.length > 0) {
-
-                        for (j = 0; j < zone.area.length; j++) {
-                            var geopoint = zone.area[j];
-                            vertices_x.push(geopoint.longitude);
-                            vertices_y.push(geopoint.latitude);
-                        }
-
-                        var points_polygon = (vertices_x.length) - 1;
-                        var isInZone = is_in_polygon(points_polygon, vertices_x, vertices_y, address_lng, address_lat);
-
-                        if (isInZone) {
-                            user_zone_id = zone.id;
-                            
-                            // Save zone ID to cookies for mart page
-                            setCookie('user_zone_id', user_zone_id, 365);
-                            
-                            return; // Exit function once zone is found
-                        }
-                    } else {
+            for (var i = 0; i < zone_list.length; i++) {
+                var zone = zone_list[i];
+                var vertices_x = [], vertices_y = [];
+                if (zone.area && zone.area.length > 0) {
+                    for (var j = 0; j < zone.area.length; j++) {
+                        var geopoint = zone.area[j];
+                        vertices_x.push(geopoint.longitude);
+                        vertices_y.push(geopoint.latitude);
+                    }
+                    var points_polygon = vertices_x.length - 1;
+                    if (is_in_polygon(points_polygon, vertices_x, vertices_y, address_lng, address_lat)) {
+                        user_zone_id = zone.id;
+                        setCookie('user_zone_id', user_zone_id, 365);
+                        await onZoneReadyThenCallStore();
+                        return;
                     }
                 }
-            } else {
             }
-
-            // If no zone found, try fallback approaches
             if (!user_zone_id) {
                 var fallbackSuccess = await tryFallbackZoneAssignment();
                 if (fallbackSuccess) {
-                    // Trigger data loading now that we have a zone
-                    setTimeout(() => {
-                        callStore();
-                    }, 1000);
+                    restaurant_available_in_zone = false;
+                    setHomeVisibility(false);
                 } else {
                     showLocationError();
                 }
             } else {
-                // Trigger data loading now that we have a zone
-                setTimeout(() => {
-                    callStore();
-                }, 1000);
+                await onZoneReadyThenCallStore();
             }
-
-        } catch (error) {
-            // Try fallback on error too
+        } catch (e) {
             await tryFallbackZoneAssignment();
         }
     }
@@ -1906,27 +1825,20 @@
         return $c;
     }
 
-    // Function to try fallback zone assignment
     async function tryFallbackZoneAssignment() {
         try {
-
-            // First, try to get any published zone (as a fallback)
-            var snapshots = await database.collection('zone').where("publish", "==", true).get();
-
-            if (snapshots.docs.length > 0) {
-                // Use the first available zone as fallback
-                var firstZone = snapshots.docs[0];
-                user_zone_id = firstZone.id;
-                
-                // Save fallback zone ID to cookies for mart page
-                setCookie('user_zone_id', user_zone_id, 365);
-                
-                return true;
-            } else {
-                // If no zones exist at all, try to create a default zone or use a system default
-                return false;
+            var zone_list = initialData.zones && initialData.zones.length ? initialData.zones : [];
+            if (!zone_list.length) {
+                var zr = await fetch(HOME_API_BASE + '/zones');
+                if (zr.ok) zone_list = await zr.json();
             }
-        } catch (error) {
+            if (zone_list.length > 0) {
+                user_zone_id = zone_list[0].id;
+                setCookie('user_zone_id', user_zone_id, 365);
+                return true;
+            }
+            return false;
+        } catch (e) {
             return false;
         }
     }
@@ -1970,25 +1882,25 @@
                 // Use a simple reverse geocoding service
                 const response = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`);
                 const data = await response.json();
-                
+
                 if (data && data.localityInfo && data.localityInfo.administrative) {
                     const address = data.localityInfo.administrative
                         .filter(admin => admin.order <= 3) // Get city, state, country
                         .map(admin => admin.name)
                         .join(', ');
-                    
+
                     if (address) {
                         setCookie('user_address', address, 365);
                         return address;
                     }
                 }
             }
-            
+
             // Fallback: create a simple address from coordinates
             const fallbackAddress = `Location: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
             setCookie('user_address', fallbackAddress, 365);
             return fallbackAddress;
-            
+
         } catch (error) {
             // Fallback: create a simple address from coordinates
             const fallbackAddress = `Location: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
@@ -1997,34 +1909,30 @@
         }
     }
 
-    // Function to fetch restaurant details for banner redirects
     async function fetchRestaurantDetails(restaurantId) {
         try {
-            const restaurantDoc = await database.collection('vendors').doc(restaurantId).get();
-            if (restaurantDoc.exists) {
-                const data = restaurantDoc.data();
-                return {
-                    restaurant_slug: data.restaurant_slug || 'restaurant',
-                    zone_slug: data.zone_slug || 'zone'
-                };
+            var r = await fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(restaurantId));
+            if (r.ok) {
+                var data = await r.json();
+                return { restaurant_slug: data.restaurant_slug || 'restaurant', zone_slug: data.zone_slug || 'zone' };
             }
-        } catch (error) {
-        }
-        return {
-            restaurant_slug: 'restaurant',
-            zone_slug: 'zone'
-        };
+        } catch (e) {}
+        return { restaurant_slug: 'restaurant', zone_slug: 'zone' };
     }
 
     // Function to process banners asynchronously
     async function processBannersAsync(banners, available_stores) {
         var html = '';
-        
+
         for (banner of banners) {
+            // Skip banners without a valid image
+            if (!banner.photo) {
+                continue;
+            }
             html += '<div class="banner-item">';
             html += '<div class="banner-img">';
             var redirect_id = '#';
-            
+
             if (banner.redirect_type != '') {
                 if (banner.redirect_type == "store") {
                     if (jQuery.inArray(banner.redirect_id, available_stores) === -1) {
@@ -2032,12 +1940,16 @@
                     } else {
                         // Check if we have restaurant_slug and zone_slug, otherwise fetch them
                         if (banner.restaurant_slug && banner.zone_slug) {
-                            redirect_id = "/restaurant/" + banner.redirect_id + "/" + banner.restaurant_slug + "/" + banner.zone_slug;
+                            // redirect_id = "/restaurant/" + banner.redirect_id + "/" + banner.restaurant_slug + "/" + banner.zone_slug;
+                            redirect_id = "/restaurant/" + banner.zone_slug + "/" + banner.restaurant_slug;
+
                         } else {
                             try {
                                 // Fetch restaurant details and construct URL
                                 const details = await fetchRestaurantDetails(banner.redirect_id);
-                                redirect_id = "/restaurant/" + banner.redirect_id + "/" + details.restaurant_slug + "/" + details.zone_slug;
+                                // redirect_id = "/restaurant/" + banner.redirect_id + "/" + details.restaurant_slug + "/" + details.zone_slug;
+                                redirect_id = "/restaurant/" + details.zone_slug + "/" + details.restaurant_slug;
+
                             } catch (error) {
                                 // Fallback: redirect to restaurants listing page with restaurant filter
                                 redirect_id = "/restaurants?restaurant=" + banner.redirect_id;
@@ -2050,15 +1962,20 @@
                     redirect_id = banner.redirect_id;
                 }
             }
-            
-            html += '<a href="' + redirect_id + '"><img onerror="this.onerror=null;this.src=\'' +
-                placeholderImage + '\'" src="' + banner.photo + '"></a>';
+
+            html += '<a href="' + redirect_id + '"><img src="' + banner.photo + '"></a>';
             html += '</div>';
             html += '</div>';
         }
-        
+
+        if (html.trim() === '') {
+            // No valid banners, remove entire banner section
+            $('.ecommerce-banner').remove();
+            return;
+        }
+
         $("#top_banner").html(html);
-        
+
         // Initialize the slider after HTML is set
         setTimeout(function() {
             initializeBannerSlider();
@@ -2067,6 +1984,7 @@
 
     // Function to show location error
     function showLocationError() {
+        jQuery("#data-table_processing").hide();
         jQuery(".section-content").remove();
         jQuery(".zone-error").show();
 
@@ -2172,6 +2090,11 @@
                 callStore();
             } else if (locationRetryCount >= maxLocationRetries) {
                 clearInterval(locationRetryInterval);
+                jQuery("#data-table_processing").hide();
+                var hc = document.getElementById('home-checking');
+                var hcont = document.getElementById('home-content');
+                if (hc) hc.style.display = 'none';
+                if (hcont) hcont.style.display = '';
                 jQuery(".section-content").remove();
                 jQuery(".zone-error").show();
             } else {
@@ -2195,40 +2118,37 @@
 
     async function callStore() {
 
+        // Do not load restaurants when zone has no restaurant (show "no restaurant in this area" instead)
+        if (restaurant_available_in_zone === false) {
+            jQuery("#data-table_processing").hide();
+            return false;
+        }
+
         // Check if location variables are defined and valid
         if (typeof address_lat === 'undefined' || typeof address_lng === 'undefined' || typeof user_zone_id === 'undefined' ||
             address_lat == '' || address_lng == '' || address_lng == NaN || address_lat == NaN || address_lat == null || address_lng == null ||
             user_zone_id == null || user_zone_id == '') {
+            jQuery("#data-table_processing").hide();
             return false;
         }
-        DriverNearByRef.get().then(async function(DriverNearByRefSnapshots) {
-            var DriverNearByRefData = DriverNearByRefSnapshots.data();
-            VendorNearBy = parseInt(DriverNearByRefData.radios);
-            radiusUnit = DriverNearByRefData.distanceType;
-
-            if (radiusUnit == 'miles') {
-                VendorNearBy = parseInt(VendorNearBy * 1.60934)
-            }
-            address_lat = parseFloat(address_lat);
-            address_lng = parseFloat(address_lng);
-            if (user_zone_id == null) {
-                jQuery(".section-content").remove();
-                jQuery(".zone-error").show();
-                jQuery("#data-table_processing").hide();
-                return false;
-            }
-            priceData = await fetchVendorPriceData();
-            // No need to stop timer anymore - using efficient updates
-            // Load critical content first
-            getItemCategories();
-            getMostPopularStores();
-
-            // Load restaurants after a short delay
-            setTimeout(() => {
-                getAllStore();
-            }, 500);
-
-        })
+        var DriverNearByRefData = initialData.RestaurantNearBy || {};
+        VendorNearBy = parseInt(DriverNearByRefData.radios || 10, 10);
+        radiusUnit = DriverNearByRefData.distanceType || 'km';
+        if (radiusUnit == 'miles') {
+            VendorNearBy = parseInt(VendorNearBy * 1.60934, 10);
+        }
+        address_lat = parseFloat(address_lat);
+        address_lng = parseFloat(address_lng);
+        if (user_zone_id == null) {
+            jQuery(".section-content").remove();
+            jQuery(".zone-error").show();
+            jQuery("#data-table_processing").hide();
+            return false;
+        }
+        priceData = await fetchVendorPriceData();
+        getItemCategories();
+        getMostPopularStores();
+        setTimeout(function() { getAllStore(); }, 500);
     }
 
 
@@ -2238,14 +2158,14 @@
             if ($('#top_banner').hasClass('slick-initialized')) {
                 $('#top_banner').slick('destroy');
             }
-            
+
             $('#top_banner').slick({
                 slidesToShow: 1,
                 slidesToScroll: 1,
                 dots: true,
                 arrows: false,
                 autoplay: true,
-                autoplaySpeed: 4000,
+                autoplaySpeed: 3000,
                 fade: false,
                 cssEase: 'linear',
                 infinite: true,
@@ -2267,16 +2187,16 @@
 
     // New function for better banner slider initialization
     function initializeBannerSlider() {
-        
+
         if ($("#top_banner").length > 0 && $("#top_banner").html().trim() !== "") {
             const bannerItems = $("#top_banner .banner-item");
-            
+
             if (bannerItems.length > 0) {
                 // Destroy existing slider if it exists
                 if ($('#top_banner').hasClass('slick-initialized')) {
                     $('#top_banner').slick('destroy');
                 }
-                
+
                 // Initialize new slider
                 $('#top_banner').slick({
                     slidesToShow: 1,
@@ -2284,7 +2204,7 @@
                     dots: true,
                     arrows: false,
                     autoplay: bannerItems.length > 1,
-                    autoplaySpeed: 4000,
+                    autoplaySpeed: 3000,
                     fade: false,
                     cssEase: 'linear',
                     infinite: bannerItems.length > 1,
@@ -2302,7 +2222,7 @@
                         }
                     ]
                 });
-                
+
             } else {
             }
         } else {
@@ -2310,48 +2230,21 @@
     }
 
     async function getAllStore() {
-
-        // Simplified query to avoid complex index requirements
-        var nearestRestauantRefnew = geoFirestore.collection('vendors')
-            .where('zoneId', '==', user_zone_id)
-            .where('vType', '==', 'restaurant')
-            .limit(initialLoadSize);
-
-        nearestRestauantRefnew.get().then(async function(snapshots) {
-            if (snapshots.docs.length > 0) {
-
-                // Initialize vendors array for initial display
-                let vendors = [];
-                snapshots.docs.forEach((listval) => {
-                    var datas = listval.data();
-                    datas.id = listval.id;
-                    if (!inValidVendors.has(listval.id)) {
-                        datas.currentStatus = getVendorStatus(datas);
-                        datas.minPrice = 0; // Initialize with 0
-                        vendors.push(datas);
-                    }
-                });
-
-                // Calculate prices for initial vendors only (much faster)
-                const minPrices = await getAllVendorMinPrices(vendors);
-                vendors.forEach(vendor => {
-                    vendor.minPrice = minPrices.get(vendor.id) || 0;
-                });
-
-                // Store vendors data
+        try {
+            var r = await fetch(HOME_API_BASE + '/vendors?zone_id=' + encodeURIComponent(user_zone_id) + '&limit=' + initialLoadSize + '&offset=0');
+            var vendors = r.ok ? await r.json() : [];
+            vendors = vendors.filter(function(v) { return !inValidVendors.has(v.id); });
+            vendors.forEach(function(v) {
+                v.currentStatus = getVendorStatus(v);
+                v.minPrice = 0;
+            });
+            if (vendors.length > 0) {
+                var minPrices = await getAllVendorMinPrices(vendors);
+                vendors.forEach(function(v) { v.minPrice = minPrices.get(v.id) || 0; });
                 allVendorsData = vendors;
-
-                // Store restaurants for filter functionality
                 storeOriginalRestaurants(vendors);
-
-                // Display initial restaurants using filter system
                 renderFilteredRestaurants();
-
-                // Load more data in background (non-blocking)
-                setTimeout(() => {
-                    loadMoreRestaurantsInBackground();
-                }, 1000);
-
+                setTimeout(function() { loadMoreRestaurantsInBackground(); }, 1000);
             } else {
                 $(".all-stores-section").remove();
                 $(".section-content").remove();
@@ -2359,120 +2252,48 @@
                 jQuery(".zone-error").find('.title').text('{{ trans('lang.restaurant_error_title') }}');
                 jQuery(".zone-error").find('.text').text('{{ trans('lang.restaurant_error_text') }}');
             }
-        }).catch(function(error) {
-            // Fallback: try without vType filter
-            geoFirestore.collection('vendors')
-                .where('zoneId', '==', user_zone_id)
-                .limit(initialLoadSize)
-                .get()
-                .then(async function(fallbackSnapshots) {
-                    if (fallbackSnapshots.docs.length > 0) {
-                        let vendors = [];
-                        fallbackSnapshots.docs.forEach((listval) => {
-                            var datas = listval.data();
-                            datas.id = listval.id;
-                            // Filter restaurants client-side
-                            if (!inValidVendors.has(listval.id) && datas.vType === 'restaurant') {
-                                datas.currentStatus = getVendorStatus(datas);
-                                datas.minPrice = 0;
-                                vendors.push(datas);
-                            }
-                        });
-
-                        if (vendors.length > 0) {
-                            const minPrices = await getAllVendorMinPrices(vendors);
-                            vendors.forEach(vendor => {
-                                vendor.minPrice = minPrices.get(vendor.id) || 0;
-                            });
-
-                            allVendorsData = vendors;
-                            displayRestaurants();
-                        } else {
-                            $(".all-stores-section").remove();
-                        }
-                    }
-                })
-                .catch(function(fallbackError) {
-                    $(".all-stores-section").remove();
-                });
-        });
+        } catch (e) {
+            $(".all-stores-section").remove();
+        }
     }
 
     // Cache for vendor delivery status
     let vendorDeliveryCache = new Map();
     let initialDataLoaded = false;
 
-    // Background loading function for additional restaurants
     async function loadMoreRestaurantsInBackground() {
         try {
-            let additionalRestaurants = [];
-            // Simplified query to avoid complex index requirements
-            var moreRestaurantsRef = geoFirestore.collection('vendors')
-                .where('zoneId', '==', user_zone_id)
-                .where('vType', '==', 'restaurant')
-                .limit(50);
-
-            const moreSnapshots = await moreRestaurantsRef.get();
-            moreSnapshots.docs.forEach((doc) => {
-                const data = doc.data();
-                data.id = doc.id;
-                if (!inValidVendors.has(doc.id) && !allVendorsData.find(v => v.id === doc.id)) {
+            var r = await fetch(HOME_API_BASE + '/vendors?zone_id=' + encodeURIComponent(user_zone_id) + '&limit=50&offset=' + allVendorsData.length);
+            var list = r.ok ? await r.json() : [];
+            var existingIds = {};
+            allVendorsData.forEach(function(v) { existingIds[v.id] = true; });
+            list.forEach(function(data) {
+                if (!inValidVendors.has(data.id) && !existingIds[data.id]) {
                     data.currentStatus = getVendorStatus(data);
                     data.minPrice = 0;
-                    additionalRestaurants.push(data);
+                    allVendorsData.push(data);
+                    existingIds[data.id] = true;
                 }
             });
-
-            // Add to existing data
-            allVendorsData = allVendorsData.concat(additionalRestaurants);
-
-            // Update the load more button visibility after background loading
-            if (allVendorsData.length > currentDisplayCount) {
-                $('#loadmore').show();
-            }
-
-        } catch (error) {
-        }
+            if (allVendorsData.length > currentDisplayCount) $('#loadmore').show();
+        } catch (e) {}
     }
 
-    // Function to preload vendor data
     async function preloadVendorData() {
         if (initialDataLoaded || !window.vendorsData) return;
-
         try {
-            const vendorIds = window.vendorsData.docs.map(doc => doc.id);
-
-            // Firebase 'in' operator has a limit of 10 elements, so we need to batch the queries
-            const batchSize = 10;
-            const batches = [];
-
-            for (let i = 0; i < vendorIds.length; i += batchSize) {
-                batches.push(vendorIds.slice(i, i + batchSize));
-            }
-
-            // Execute all batches in parallel
-            const batchPromises = batches.map(batch =>
-                database.collection('vendors')
-                    .where(firebase.firestore.FieldPath.documentId(), 'in', batch)
-                    .get()
-            );
-
-            const snapshots = await Promise.all(batchPromises);
-
-            // Process all results
-            snapshots.forEach(vendorsSnapshot => {
-            vendorsSnapshot.docs.forEach(doc => {
-                const data = doc.data();
-                vendorDeliveryCache.set(doc.id, {
-                    isSelfDelivery: data.isSelfDelivery || false,
-                    hasFreeSelfDelivery: data.isSelfDelivery && isSelfDeliveryGlobally
+            var ids = window.vendorsData.map ? window.vendorsData.map(function(v) { return v.id; }) : (window.vendorsData.docs ? window.vendorsData.docs.map(function(d) { return d.id; }) : []);
+            for (var i = 0; i < Math.min(ids.length, 20); i++) {
+                var det = await getVendorDeliveryDetails(ids[i]);
+                if (det) {
+                    vendorDeliveryCache.set(ids[i], {
+                        isSelfDelivery: det.isSelfDelivery || false,
+                        hasFreeSelfDelivery: det.isSelfDelivery && isSelfDeliveryGlobally
                     });
-                });
-            });
-
+                }
+            }
             initialDataLoaded = true;
-        } catch (error) {
-        }
+        } catch (e) {}
     }
 
 
@@ -2489,138 +2310,36 @@
         }, 1000); // Changed from 100ms to 1000ms to reduce server load
     });
 
-    // Optimized function to get minimum prices for vendors (with caching)
-    const priceCache = new Map();
+    var priceCache = new Map();
 
     async function getAllVendorMinPrices(vendors) {
-        const vendorIds = vendors.map(v => v.id);
-        const minPrices = new Map();
-
+        var vendorIds = vendors.map(function(v) { return v.id; });
+        var minPrices = new Map();
+        var uncached = vendorIds.filter(function(id) { return !priceCache.has(id); });
+        vendorIds.forEach(function(id) {
+            if (priceCache.has(id)) minPrices.set(id, priceCache.get(id));
+        });
+        if (uncached.length === 0) return minPrices;
         try {
-            // Check cache first
-            const uncachedVendors = vendorIds.filter(id => !priceCache.has(id));
-
-            if (uncachedVendors.length === 0) {
-                // All prices are cached
-                vendorIds.forEach(id => {
-                    minPrices.set(id, priceCache.get(id));
-                });
-                return minPrices;
-            }
-
-            // Firebase 'in' operator has a limit of 10 elements, so we need to batch the queries
-            const batchSize = 10;
-            const batches = [];
-
-            for (let i = 0; i < uncachedVendors.length; i += batchSize) {
-                batches.push(uncachedVendors.slice(i, i + batchSize));
-            }
-
-            // Execute all batches in parallel
-            const batchPromises = batches.map(batch =>
-                database.collection('vendor_products')
-                    .where('vendorID', 'in', batch)
-                    .where('publish', '==', true)
-                    .limit(50) // Limit products per vendor for faster query
-                    .get()
-            );
-
-            const snapshots = await Promise.all(batchPromises);
-
-            // Group products by vendor
-            const vendorProducts = new Map();
-            snapshots.forEach(productsSnapshot => {
-                productsSnapshot.docs.forEach((doc) => {
-                    const product = doc.data();
-                    if (!vendorProducts.has(product.vendorID)) {
-                        vendorProducts.set(product.vendorID, []);
-                    }
-                    vendorProducts.get(product.vendorID).push(product);
-                });
+            var r = await fetch(HOME_API_BASE + '/vendor-min-prices', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content') || '', 'Accept': 'application/json' },
+                body: JSON.stringify({ vendor_ids: uncached })
             });
-
-            // Calculate min price for each vendor
-            uncachedVendors.forEach(vendorId => {
-                let minPrice = Infinity;
-                const products = vendorProducts.get(vendorId) || [];
-
-                products.forEach(product => {
-                    let price = parseFloat(product.price);
-
-                    // Check if there's a discount price
-                    if (product.disPrice && parseFloat(product.disPrice) > 0) {
-                        price = parseFloat(product.disPrice);
-                    }
-
-                    // If product has variants, get the minimum variant price
-                    if (product.item_attribute && product.item_attribute.variants) {
-                        const variantPrices = product.item_attribute.variants.map(v =>
-                            parseFloat(v.variant_price || 0)
-                        ).filter(p => p > 0);
-
-                        if (variantPrices.length > 0) {
-                            price = Math.min(...variantPrices);
-                        }
-                    }
-
-                    if (price < minPrice && price > 0) {
-                        minPrice = price;
-                    }
-                });
-
-                const finalPrice = minPrice === Infinity ? 0 : minPrice;
-                minPrices.set(vendorId, finalPrice);
-                priceCache.set(vendorId, finalPrice); // Cache the result
-            });
-
-            // Add cached prices
-            vendorIds.forEach(id => {
-                if (priceCache.has(id)) {
-                    minPrices.set(id, priceCache.get(id));
+            if (r.ok) {
+                var data = await r.json();
+                for (var id in data) {
+                    minPrices.set(id, data[id]);
+                    priceCache.set(id, data[id]);
                 }
-            });
-
-        } catch (error) {
-        }
+            }
+        } catch (e) {}
         return minPrices;
     }
 
-    // Function to get minimum price from vendor's products (legacy - kept for compatibility)
     async function getVendorMinPrice(vendor) {
-        let minPrice = Infinity;
-        try {
-            const productsSnapshot = await database.collection('vendor_products')
-                .where('vendorID', '==', vendor.id)
-                .where('publish', '==', true)
-                .get();
-
-            productsSnapshot.docs.forEach((doc) => {
-                const product = doc.data();
-                let price = parseFloat(product.price);
-
-                // Check if there's a discount price
-                if (product.disPrice && parseFloat(product.disPrice) > 0) {
-                    price = parseFloat(product.disPrice);
-                }
-
-                // If product has variants, get the minimum variant price
-                if (product.item_attribute && product.item_attribute.variants) {
-                    const variantPrices = product.item_attribute.variants.map(v =>
-                        parseFloat(v.variant_price || 0)
-                    ).filter(p => p > 0);
-
-                    if (variantPrices.length > 0) {
-                        price = Math.min(...variantPrices);
-                    }
-                }
-
-                if (price < minPrice && price > 0) {
-                    minPrice = price;
-                }
-            });
-        } catch (error) {
-        }
-        return minPrice === Infinity ? 0 : minPrice;
+        var m = await getAllVendorMinPrices([vendor]);
+        return m.get(vendor.id) || 0;
     }
 
     // Function to get vendor's current status using failproof logic
@@ -2683,14 +2402,20 @@
     }
 
     async function getItemCategories() {
-        itemCategoriesref.get().then(async function(foodCategories) {
+        try {
+            var r = await fetch(HOME_API_BASE + '/categories');
+            var foodCategories = r.ok ? await r.json() : [];
             top_categories = document.getElementById('top_categories');
-            top_categories.innerHTML = '';
-            foodCategorieshtml = await buildHTMLItemCategory(foodCategories);
-            top_categories.innerHTML = foodCategorieshtml;
-            initTopCategoriesSlider(); // Initialize the slider
+            if (top_categories) {
+                top_categories.innerHTML = '';
+                foodCategorieshtml = await buildHTMLItemCategoryFromList(foodCategories);
+                top_categories.innerHTML = foodCategorieshtml;
+                initTopCategoriesSlider();
+            }
             jQuery("#data-table_processing").hide();
-        })
+        } catch (e) {
+            jQuery("#data-table_processing").hide();
+        }
     }
 
     async function getHomepageCategory() {
@@ -2738,77 +2463,74 @@
     }
 
     async function catHaveStores(categoryId) {
-        var snapshots = await database.collection('vendors').where("categoryID", "array-contains", categoryId).where('zoneId',
-            '==', user_zone_id).get();
-        if (snapshots.docs.length > 0) {
-            return true;
-        } else {
-            return false;
-        }
+        try {
+            var r = await fetch(HOME_API_BASE + '/category-has-stores?zone_id=' + encodeURIComponent(user_zone_id) + '&category_id=' + encodeURIComponent(categoryId));
+            if (r.ok) { var d = await r.json(); return !!d.has_stores; }
+        } catch (e) {}
+        return false;
     }
 
     async function buildHTMLHomeCategoryStores(category_id) {
         var html = '';
-        var snapshots = await database.collection('vendors').where('categoryID', "array-contains", category_id).where('zoneId',
-            '==', user_zone_id).limit(4).get();
-        var alldata = [];
-        snapshots.docs.forEach((listval) => {
-            var datas = listval.data();
-            datas.id = listval.id;
-
-            if (!inValidVendors.has(listval.id)) {
-                alldata.push(datas);
-            }
-        });
-
-        if (alldata.length > 0) {
-            alldata.forEach((val) => {
-                // Use the unified buildRestaurantHTML function
+        try {
+            var r = await fetch(HOME_API_BASE + '/vendors/by-category?zone_id=' + encodeURIComponent(user_zone_id) + '&category_id=' + encodeURIComponent(category_id) + '&limit=4');
+            var alldata = r.ok ? await r.json() : [];
+            alldata = alldata.filter(function(v) { return !inValidVendors.has(v.id); });
+            alldata.forEach(function(val) {
                 html += buildRestaurantHTML(val);
-
-                // Keep the existing checkSelfDeliveryForVendor call
                 checkSelfDeliveryForVendor(val.id);
-
-                // Keep the existing getMinDiscount call
                 getMinDiscount(val.id);
             });
-        }
+        } catch (e) {}
+        return html;
+    }
+    //
+    // function buildHTMLItemCategoryFromList(foodCategories) {
+    //     var html = '<div class="top-categories-slider">';
+    //     (foodCategories || []).forEach(function(val) {
+    //         var category_id = val.id;
+    //         var trending_route = "/restaurants/category/" + category_id;
+    //         var photo = (val.photo && val.photo != "") ? val.photo : placeholderImageSrc;
+    //         html += '<div class="slide-item"><div class="top-cat-list">';
+    //         html += '<a class="d-block text-center cat-link" href="' + trending_route + '">';
+    //         html += '<span class="cat-img"><img onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" alt="#" src="' + photo + '" class="img-fluid mb-2"></span>';
+    //         html += '<h4 class="m-0">' + (val.title || '') + '</h4></a></div></div>';
+    //     });
+    //     html += '</div>';
+    //     return html;
+    // }
+    function buildHTMLItemCategoryFromList(foodCategories) {
+        var html = '<div class="top-categories-slider">';
+
+        (foodCategories || []).forEach(function(val) {
+
+            var category_id = val.id;
+            var trending_route = "/restaurants/category/" + category_id;
+            var photo = (val.photo && val.photo != "") ? val.photo : placeholderImageSrc;
+
+            html += '<div class="slide-item">';
+            html += '<a class="cat-link d-flex flex-column align-items-center text-center" href="' + trending_route + '">';
+
+            html += '<span class="cat-img">';
+            html += '<img onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" src="' + photo + '" class="rounded-circle" style="width:80px;height:80px;object-fit:cover;">';
+            html += '</span>';
+
+            html += '<h6 class="mt-2 mb-0">' + (val.title || '') + '</h6>';
+
+            html += '</a>';
+            html += '</div>';
+
+        });
+
+        html += '</div>';
         return html;
     }
 
     async function buildHTMLItemCategory(foodCategories) {
-        var html = '';
-        var alldata = [];
-        for (const listval of foodCategories.docs) {
-            var datas = listval.data();
-            datas.id = listval.id;
-            // Temporarily show all categories for testing
-            alldata.push(datas);
-            // Log category data for debugging
-        }
-
-        // Create slider container
-        html += '<div class="top-categories-slider">';
-        alldata.forEach((listval) => {
-            var val = listval;
-            var category_id = val.id;
-            var trending_route = "/restaurants/category/" + category_id;
-            if (val.photo != "" && val.photo != null) {
-                photo = val.photo;
-            } else {
-                photo = placeholderImageSrc;
-            }
-            html += '<div class="slide-item">';
-            html += '<div class="top-cat-list">';
-            html += '<a class="d-block text-center cat-link" href="' + trending_route + '">';
-            html += '<span class="cat-img"><img onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" alt="#" src="' + photo + '" class="img-fluid mb-2"></span>';
-            html += '<h4 class="m-0">' + val.title + '</h4>';
-            html += '</a>';
-            html += '</div>';
-            html += '</div>';
-        });
-        html += '</div>';
-        return html;
+        var docs = foodCategories.docs || foodCategories;
+        var alldata = Array.isArray(docs) ? docs.map(function(d) { return d.data ? d.data() : d; }) : [];
+        alldata.forEach(function(d, i) { if (docs[i] && docs[i].id) d.id = docs[i].id; });
+        return buildHTMLItemCategoryFromList(alldata);
     }
 
     // Add this function to initialize the slider
@@ -2895,56 +2617,22 @@
     }
 
     async function getMostPopularStores() {
-        // Simplified query to avoid complex index requirements
-        var popularRestauantRefnew = geoFirestore.collection('vendors')
-            .where('zoneId', '==', user_zone_id)
-            .where('vType', '==', 'restaurant')
-            .limit(4);
-
-        await popularRestauantRefnew.get().then(async function(popularRestauantSnapshot) {
-            if (popularRestauantSnapshot.docs.length > 0) {
+        try {
+            var r = await fetch(HOME_API_BASE + '/vendors/popular?zone_id=' + encodeURIComponent(user_zone_id) + '&limit=4');
+            var list = r.ok ? await r.json() : [];
+            if (list.length > 0) {
                 var most_popular_store = document.getElementById('most_popular_store');
-                most_popular_store.innerHTML = '';
-                var popularStorehtml = await buildHTMLPopularStore(popularRestauantSnapshot);
-                most_popular_store.innerHTML = popularStorehtml;
+                if (most_popular_store) {
+                    most_popular_store.innerHTML = '';
+                    var popularStorehtml = await buildHTMLPopularStoreFromList(list);
+                    most_popular_store.innerHTML = popularStorehtml;
+                }
             } else {
                 $(".most-popular-store-section").remove();
             }
-        }).catch(function(error) {
-            // Fallback: try without vType filter
-            geoFirestore.collection('vendors')
-                .where('zoneId', '==', user_zone_id)
-                .limit(4)
-                .get()
-                .then(async function(fallbackSnapshot) {
-                    if (fallbackSnapshot.docs.length > 0) {
-                        let restaurants = [];
-                        fallbackSnapshot.docs.forEach((doc) => {
-                            const data = doc.data();
-                            data.id = doc.id;
-                            if (data.vType === 'restaurant') {
-                                restaurants.push({ id: doc.id, data: () => data });
-                            }
-                        });
-
-                        if (restaurants.length > 0) {
-                            // Create a mock snapshot object
-                            const mockSnapshot = {
-                                docs: restaurants.slice(0, 4)
-                            };
-                            var most_popular_store = document.getElementById('most_popular_store');
-                            most_popular_store.innerHTML = '';
-                            var popularStorehtml = await buildHTMLPopularStore(mockSnapshot);
-                            most_popular_store.innerHTML = popularStorehtml;
-                        } else {
-                            $(".most-popular-store-section").remove();
-                        }
-                    }
-                })
-                .catch(function(fallbackError) {
-                    $(".most-popular-store-section").remove();
-                });
-        });
+        } catch (e) {
+            $(".most-popular-store-section").remove();
+        }
     }
 
     function buildHTMLMostSaleStore(mostSaleSnapshot) {
@@ -2973,7 +2661,9 @@
         alldata.forEach((listval) => {
             var val = listval;
             var vendor_id_single = val.id;
-            var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+            // var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+            var view_vendor_details = "/restaurant/" + val.zone_slug + "/" + val.restaurant_slug
+
             var rating = 0;
             var reviewsCount = 0;
             if (val.hasOwnProperty('reviewsSum') && val.reviewsSum != 0 && val.reviewsSum != null && val
@@ -3163,11 +2853,28 @@
         document.body.removeChild(tempInput);
     }
 
+    async function buildHTMLPopularStoreFromList(list) {
+        var alldata = (list || []).filter(function(d) { return d.title && !inValidVendors.has(d.id); });
+        alldata = sortArrayOfObjects(alldata, 'rating');
+        alldata = alldata.slice(0, 4);
+        var html = alldata.length ? '<div class="restaurant-grid">' : '<p class="text-danger text-center">{{ trans('lang.no_results') }}</p>';
+        var popularItemCount = 0;
+        alldata.forEach(function(val) {
+            if (popularItemCount < 10) { popularItemCount++; popularStoresList.push(val.id); }
+            checkSelfDeliveryForVendor(val.id);
+            html += buildRestaurantHTML(val);
+            getMinDiscount(val.id);
+        });
+        if (alldata.length) html += '</div>';
+        return html;
+    }
+
     function buildHTMLPopularStore(popularRestauantSnapshot) {
         var html = '';
         var alldata = [];
-        popularRestauantSnapshot.docs.forEach((listval) => {
-            var datas = listval.data();
+        var docs = popularRestauantSnapshot.docs || [];
+        docs.forEach((listval) => {
+            var datas = listval.data ? listval.data() : listval;
             checkSelfDeliveryForVendor(datas.id);
             var rating = 0;
             var reviewsCount = 0;
@@ -3366,18 +3073,17 @@
 
     async function getMinDiscount(vendorId) {
         var min_discount = '';
-        var disdata = [];
-        var couponSnapshots = await couponsRef.where('resturant_id', '==', vendorId).get();
-        if (couponSnapshots.docs.length > 0) {
-            couponSnapshots.docs.forEach((coupon) => {
-                var cdata = coupon.data();
-                disdata.push(parseInt(cdata.discount));
-            });
-            if (disdata.length > 0) {
-                discount = Math.min.apply(Math, disdata);
-                min_discount = "Min " + discount + "% off";
+        try {
+            var r = await fetch(HOME_API_BASE + '/coupons-by-vendor?vendor_id=' + encodeURIComponent(vendorId));
+            if (r.ok) {
+                var coupons = await r.json();
+                var disdata = coupons.map(function(c) { return parseInt(c.discount, 10); }).filter(function(n) { return !isNaN(n); });
+                if (disdata.length > 0) {
+                    var discount = Math.min.apply(Math, disdata);
+                    min_discount = "Min " + discount + "% off";
+                }
             }
-        }
+        } catch (e) {}
         if (min_discount) {
             $('.vendor_dis_' + vendorId).text(min_discount);
         } else {
@@ -3426,7 +3132,9 @@
                     statusclass = "open";
                 }
                 var vendor_id_single = val.resturant_id;
-                var view_vendor_details = "/restaurant/" + vendor_id_single + "/" + val.restaurant_slug + "/" + val.zone_slug;
+                // var view_vendor_details = "/restaurant/" + vendor_id_single + "/" + val.restaurant_slug + "/" + val.zone_slug;
+                var view_vendor_details = "/restaurant/" + val.zone_slug + "/" + val.restaurant_slug
+
                 html = html +
                     '<div class="col-md-3 pro-list"><div class="list-card position-relative"><div class="list-card-image">';
                 if (val.image != "" && val.image != null) {
@@ -3523,19 +3231,16 @@
         });
     });
 
-    // Preserve existing checkSelfDeliveryForVendor function
     function checkSelfDeliveryForVendor(vendorId) {
         setTimeout(function() {
-            database.collection('vendors').doc(vendorId).get().then(async function(snapshots) {
-                if (snapshots.exists) {
-                    var data = snapshots.data();
-                    if (data.hasOwnProperty('isSelfDelivery') && data.isSelfDelivery != null && data.isSelfDelivery != '') {
-                        if (data.isSelfDelivery && isSelfDeliveryGlobally) {
-                            $('.free-delivery-' + vendorId).html('<span><img src="{{ asset('img/free_delivery.png') }}" width="100px"> {{trans("lang.free_delivery")}}</span> ');
-                        }
+            fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(vendorId))
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(data) {
+                    if (data && data.isSelfDelivery && isSelfDeliveryGlobally) {
+                        $('.free-delivery-' + vendorId).html('<span><img src="{{ asset('img/free_delivery.png') }}" width="100px"> {{trans("lang.free_delivery")}}</span> ');
                     }
-                }
-            })
+                })
+                .catch(function() {});
         }, 3000);
     }
 
@@ -3690,19 +3395,19 @@
             address_lat && address_lng) {
             return true;
         }
-        
+
         // If no location, show alert but still allow navigation
         return true;
-        
+
         // Original location check code (commented out for now)
         /*
         // Check if location variables are defined and valid
         if (typeof address_lat === 'undefined' || typeof address_lng === 'undefined' || typeof user_zone_id === 'undefined' ||
             address_lat == '' || address_lng == '' || address_lat == null || address_lng == null ||
             user_zone_id == null || user_zone_id == '') {
-            
+
             event.preventDefault();
-            
+
             // Show alert to user
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
@@ -3725,7 +3430,7 @@
             }
             return false;
         }
-        
+
         // Location is set, allow navigation
         return true;
         */
@@ -3746,13 +3451,13 @@
                 floatingBtn.style.cursor = 'pointer';
                 floatingBtn.title = 'Go to Mart (Location will be set if needed)';
             }
-            
+
             // Original location check code (commented out for now)
             /*
             if (typeof address_lat === 'undefined' || typeof address_lng === 'undefined' || typeof user_zone_id === 'undefined' ||
                 address_lat == '' || address_lng == '' || address_lat == null || address_lng == null ||
                 user_zone_id == null || user_zone_id == '') {
-                
+
                 floatingBtn.style.opacity = '0.6';
                 floatingBtn.style.cursor = 'not-allowed';
                 floatingBtn.title = 'Please set your location first';
@@ -3769,18 +3474,18 @@
     $(document).ready(function() {
         // Update button status initially
         updateFloatingButtonStatus();
-        
+
         // Update button status periodically until location is set
         const locationCheckInterval = setInterval(() => {
             updateFloatingButtonStatus();
-            
+
             // Stop checking once location is set
             if (typeof address_lat !== 'undefined' && typeof address_lng !== 'undefined' && typeof user_zone_id !== 'undefined' &&
                 address_lat && address_lng && user_zone_id) {
                 clearInterval(locationCheckInterval);
             }
         }, 2000);
-        
+
         // Clear interval after 30 seconds to avoid infinite checking
         setTimeout(() => {
             clearInterval(locationCheckInterval);
@@ -3818,21 +3523,21 @@
 </style>
 
 <!-- Floating Button -->
-<a href="{{ url('mart') }}" 
-   class="floating-btn" 
+<a href="{{ url('mart') }}"
+   class="floating-btn"
    id="mart-floating-btn"
    title="Go to Mart"
    onclick="checkLocationAndNavigate(event)">
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-      <path stroke-linecap="round" stroke-linejoin="round" 
-        d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 
-        3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 
-        2.1-4.684 2.924-7.138a60.114 60.114 
-        0 0 0-16.536-1.84M7.5 14.25 
-        5.106 5.272M6 20.25a.75.75 0 
-        1 1-1.5 0 .75.75 0 0 1 
-        1.5 0Zm12.75 0a.75.75 0 
-        1 1-1.5 0 .75.75 0 0 1 
+      <path stroke-linecap="round" stroke-linejoin="round"
+        d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3
+        3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3
+        2.1-4.684 2.924-7.138a60.114 60.114
+        0 0 0-16.536-1.84M7.5 14.25
+        5.106 5.272M6 20.25a.75.75 0
+        1 1-1.5 0 .75.75 0 0 1
+        1.5 0Zm12.75 0a.75.75 0
+        1 1-1.5 0 .75.75 0 0 1
         1.5 0Z" />
     </svg>
 </a>

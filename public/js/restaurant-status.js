@@ -16,10 +16,13 @@ class RestaurantStatusManager {
     /**
      * Main function to check if restaurant is open now
      * @param {Array} workingHours - Array of working hours objects
-     * @param {boolean|null} isOpen - Manual toggle status
+     * @param {boolean|null} isOpen - Manual toggle status (from vendors.isOpen; accept true, 1, "1")
      * @returns {boolean} - True if restaurant is open, false otherwise
      */
     isRestaurantOpenNow(workingHours, isOpen = null) {
+        // Coerce isOpen from API (may be 1, "1", or true from MySQL/JSON)
+        const isOpenToggle = isOpen === true || isOpen === 1 || isOpen === '1';
+
         const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
         const now = new Date();
         const currentDay = days[now.getDay()];
@@ -30,8 +33,9 @@ class RestaurantStatusManager {
         const currentTime = hour + ':' + minute;
 
         let withinWorkingHours = false;
+        const hasWorkingHours = Array.isArray(workingHours) && workingHours.length > 0;
 
-        if (Array.isArray(workingHours)) {
+        if (hasWorkingHours) {
             for (let i = 0; i < workingHours.length; i++) {
                 if (workingHours[i]['day'] === currentDay) {
                     const slots = workingHours[i]['timeslot'] || [];
@@ -48,8 +52,8 @@ class RestaurantStatusManager {
             }
         }
 
-        // Failproof logic: Only return true if BOTH isOpen is true AND within working hours
-        if (isOpen === true && withinWorkingHours) {
+        // When isOpen is turned on: if no working hours set, treat as open; else require within working hours
+        if (isOpenToggle && (!hasWorkingHours || withinWorkingHours)) {
             return true;
         }
         return false;
@@ -97,7 +101,9 @@ class RestaurantStatusManager {
             }
         }
 
-        const finalStatus = (isOpen === true && withinWorkingHours);
+        const isOpenToggle = isOpen === true || isOpen === 1 || isOpen === '1';
+        const hasWorkingHours = Array.isArray(workingHours) && workingHours.length > 0;
+        const finalStatus = isOpenToggle && (!hasWorkingHours || withinWorkingHours);
         
         return {
             isOpen: finalStatus,
@@ -116,23 +122,25 @@ class RestaurantStatusManager {
      * @returns {string} - Human-readable reason
      */
     getStatusReason(isOpen, withinWorkingHours, finalStatus) {
+        const isOpenToggle = isOpen === true || isOpen === 1 || isOpen === '1';
+
         if (finalStatus) {
             return "Restaurant is open - manual toggle enabled and within working hours";
         }
 
-        if (isOpen === false) {
+        if (isOpen === false || isOpen === 0 || isOpen === '0') {
             return "Restaurant is manually closed";
         }
 
-        if (isOpen === true && !withinWorkingHours) {
+        if (isOpenToggle && !withinWorkingHours) {
             return "Restaurant is manually set to open but outside working hours";
         }
 
-        if (isOpen === null && !withinWorkingHours) {
+        if (!isOpenToggle && !withinWorkingHours) {
             return "Restaurant is outside working hours";
         }
 
-        if (isOpen === null && withinWorkingHours) {
+        if (!isOpenToggle && withinWorkingHours) {
             return "Restaurant is within working hours but no manual toggle set";
         }
 

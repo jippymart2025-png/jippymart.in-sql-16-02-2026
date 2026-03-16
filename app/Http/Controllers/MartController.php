@@ -3,465 +3,239 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use App\Services\FirebaseOptimizationService;
-use Kreait\Firebase\Factory;
-use Kreait\Firebase\Exception\FirebaseException;
+use App\Models\MartCategory;
+use App\Models\MartSubcategory;
+use App\Models\MartItem;
+use App\Models\MartBanner;
+use App\Models\Coupon;
+use App\Models\Vendor;
+use Carbon\Carbon;
 
 class MartController extends Controller
 {
-    private $firebaseService;
-    
-    public function __construct()
+    /**
+     * Format a MartItem (or array) into the view product shape.
+     */
+    private function formatProductRow($item, bool $useModel = true): array
     {
-        $this->firebaseService = new FirebaseOptimizationService();
+        if ($useModel && $item instanceof MartItem) {
+            $id = $item->id;
+            $data = $item->getAttributes();
+        } else {
+            $id = $item['id'] ?? '';
+            $data = $item;
+        }
+        $rating = $data['reviewSum'] ?? $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
+        $reviews = $data['reviewCount'] ?? $data['reviews'] ?? mt_rand(10, 500);
+        return [
+            'id' => $id,
+            'disPrice' => $data['disPrice'] ?? 0,
+            'name' => $data['name'] ?? 'Product',
+            'description' => $data['description'] ?? 'Product description',
+            'grams' => $data['grams'] ?? '200g',
+            'photo' => $data['photo'] ?? '',
+            'price' => $data['price'] ?? 0,
+            'rating' => $rating,
+            'reviews' => $reviews,
+            'section' => $data['section'] ?? 'General',
+            'subcategoryTitle' => !empty($data['subcategoryTitle']) ? $data['subcategoryTitle'] : 'General',
+            'categoryTitle' => $data['categoryTitle'] ?? 'Category',
+            'brandTitle' => $data['brandTitle'] ?? '',
+            'brandID' => $data['brandID'] ?? '',
+        ];
     }
-    
+
     public function index()
     {
-        // Set strict limits for shared hosting (optimized)
         ini_set('memory_limit', '64M');
-        set_time_limit(15); // 15 seconds max
-        
+        set_time_limit(15);
         $startTime = microtime(true);
-        $maxExecutionTime = 12; // Leave 3 seconds buffer
 
         try {
-            \Log::info('MartController: Starting optimized data fetch');
+            \Log::info('MartController: Starting MySQL data fetch');
 
-            // Initialize Firebase
-            $factory = (new Factory)->withServiceAccount(
-                base_path('storage/app/firebase/credentials.json')
-            );
-            $firestore = $factory->createFirestore()->database();
+            // 1. Categories (limit 15)
+            $categories = MartCategory::where('publish', true)
+                ->limit(15)
+                ->get();
+            $categoryData = $categories->map(function ($c) {
+                return [
+                    'id' => $c->id,
+                    'title' => $c->title ?? 'No Title',
+                    'photo' => $c->photo ?? '/img/pro1.jpg',
+                    'subcategories' => [],
+                ];
+            })->toArray();
+            $categoryIds = array_column($categoryData, 'id');
 
-        // =========================
-        // 1️⃣ OPTIMIZED CATEGORIES & SUBCATEGORIES
-        // =========================
-
-        // Use optimized Firebase service with strict limits
-        $categoryData = $this->firebaseService->queryWithLimits('mart_categories', [], 15);
-        
-        $categoryIds = array_column($categoryData, 'id');
-
-        // Check timeout before subcategories
-        if ((microtime(true) - $startTime) > $maxExecutionTime) {
-            \Log::warning('Timeout reached before subcategories, using fallback');
-            return $this->getFallbackData();
-        }
-
-        // Fetch all subcategories in one query
-        $subcategoriesSnapshot = $firestore->collection('mart_subcategories')
-            ->where('publish', '=', true)
-            ->limit(30) // Reduced limit for shared hosting
-            ->documents();
-
-        $subcategoriesByParent = [];
-        foreach ($subcategoriesSnapshot as $sub) {
-            if ($sub->exists()) {
-                $subData = $sub->data();
-                $parentId = $subData['parent_category_id'] ?? null;
+            // 2. Subcategories (limit 30), grouped by parent
+            $subcategories = MartSubcategory::where('publish', true)
+                ->whereIn('parent_category_id', $categoryIds)
+                ->limit(30)
+                ->get();
+            $subcategoriesByParent = [];
+            foreach ($subcategories as $sub) {
+                $parentId = $sub->parent_category_id ?? null;
                 if ($parentId && in_array($parentId, $categoryIds)) {
                     $subcategoriesByParent[$parentId][] = [
-                        'id'    => $subData['id'] ?? null,
-                        'title' => $subData['title'] ?? 'No Title',
-                        'photo' => $subData['photo'] ?? '/img/pro1.jpg',
+                        'id' => $sub->id,
+                        'title' => $sub->title ?? 'No Title',
+                        'photo' => $sub->photo ?? '/img/pro1.jpg',
                     ];
                 }
             }
-        }
-
-
-
-        // Attach subcategories to their parent categories
-        foreach ($categoryData as &$cat) {
-            $cat['subcategories'] = $subcategoriesByParent[$cat['id']] ?? [];
-        }
-
-        // Sort categories by subcategory count in descending order (categories with most subcategories first)
-        usort($categoryData, function($a, $b) {
-            $countA = count($a['subcategories'] ?? []);
-            $countB = count($b['subcategories'] ?? []);
-            return $countB <=> $countA; // Descending order
-        });
-        // Categories without ordering for maximum performance
-
-        // =========================
-        // 2️⃣ OPTIMIZED ITEMS QUERY - Single Query for All Products
-        // =========================
-        // Check timeout before items query
-        if ((microtime(true) - $startTime) > $maxExecutionTime) {
-            \Log::warning('Timeout reached before items query, using fallback');
-            return $this->getFallbackData();
-        }
-
-        // Single optimized query to fetch all published items (reused for all product types)
-        $itemsRef = $firestore->collection('mart_items');
-        $query = $itemsRef->where('publish', '=', true)
-                         ->limit(50); // Reduced limit for shared hosting
-
-        $documents = $query->documents();
-
-        // Cache all items data to avoid multiple Firebase reads
-        $allItems = [];
-        foreach ($documents as $doc) {
-            if ($doc->exists()) {
-                $allItems[] = [
-                    'doc' => $doc,
-                    'data' => $doc->data()
-                ];
+            foreach ($categoryData as &$cat) {
+                $cat['subcategories'] = $subcategoriesByParent[$cat['id']] ?? [];
             }
-        }
+            usort($categoryData, function ($a, $b) {
+                return (count($b['subcategories'] ?? [])) <=> (count($a['subcategories'] ?? []));
+            });
 
-        // =========================
-        // 3️⃣ Spotlight Products (using cached data)
-        // =========================
-        $products = [];
-        foreach ($allItems as $item) {
-            $doc = $item['doc'];
-            $data = $item['data'];
+            // 3. All published items (single query, limit 50)
+            $allItemsModels = MartItem::where('publish', true)->limit(50)->get();
+            $allItems = $allItemsModels->map(function ($doc) {
+                return ['model' => $doc, 'data' => $doc->getAttributes()];
+            })->all();
 
-                // Filter for spotlight and available products in PHP
+            // Spotlight
+            $products = [];
+            foreach ($allItems as $item) {
+                $data = $item['data'];
                 if (($data['isSpotlight'] ?? false) && ($data['isAvailable'] ?? false)) {
-                    // Generate random rating between 4.0 and 5.0 if not present
-                    $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                    $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                    $products[] = [
-                        'id' => $doc->id(),
-                        'disPrice' => $data['disPrice'] ?? 0,
-                        'name' => $data['name'] ?? 'Product',
-                        'description' => $data['description'] ?? 'Product description',
-                        'grams' => $data['grams'] ?? '200g',
-                        'photo' => $data['photo'] ?? '',
-                        'price' => $data['price'] ?? 0,
-                    'rating' => $data['reviewSum'] ?? $rating,
-                    'reviews' => $data['reviewCount'] ?? $reviews,
-                        'section' => $data['section'] ?? 'General',
-                    'subcategoryTitle' => !empty($data['subcategoryTitle']) ? $data['subcategoryTitle'] : 'General',
-                        'brandTitle' => $data['brandTitle'] ?? '',
-                        'brandID' => $data['brandID'] ?? '',
-                    ];
+                    $products[] = $this->formatProductRow(array_merge($data, ['id' => $item['model']->id]), false);
+                }
             }
-        }
 
-        // =========================
-        // 4️⃣ Featured Products (using cached data)
-        // =========================
-        $featuredProducts = [];
-        foreach ($allItems as $item) {
-            $doc = $item['doc'];
-            $data = $item['data'];
-
-                // Filter for featured and available products
+            // Featured
+            $featuredProducts = [];
+            foreach ($allItems as $item) {
+                $data = $item['data'];
                 if (($data['isFeature'] ?? false) && ($data['isAvailable'] ?? false)) {
-                $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                    $featuredProducts[] = [
-                        'id' => $doc->id(),
-                        'disPrice' => $data['disPrice'] ?? 0,
-                        'name' => $data['name'] ?? 'Product',
-                        'description' => $data['description'] ?? 'Product description',
-                        'grams' => $data['grams'] ?? '200g',
-                        'photo' => $data['photo'] ?? '',
-                        'price' => $data['price'] ?? 0,
-                    'rating' => $data['reviewSum'] ?? $rating,
-                    'reviews' => $data['reviewCount'] ?? $reviews,
-                        'section' => $data['section'] ?? 'General',
-                    'subcategoryTitle' => !empty($data['subcategoryTitle']) ? $data['subcategoryTitle'] : 'General',
-                        'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                        'brandTitle' => $data['brandTitle'] ?? '',
-                        'brandID' => $data['brandID'] ?? '',
-                    ];
+                    $featuredProducts[] = $this->formatProductRow(array_merge($data, ['id' => $item['model']->id]), false);
+                }
             }
-        }
-            // =========================
-        // 5️⃣ Trending Products (using cached data)
-// =========================
+
+            // Trending
             $trendingProducts = [];
-        foreach ($allItems as $item) {
-            $doc = $item['doc'];
-            $data = $item['data'];
-
-                    if (($data['isTrending'] ?? false) && ($data['isAvailable'] ?? false)) {
-                $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                        $trendingProducts[] = [
-                            'id' => $doc->id(),
-                            'disPrice' => $data['disPrice'] ?? 0,
-                            'name' => $data['name'] ?? 'Product',
-                            'description' => $data['description'] ?? 'Product description',
-                            'grams' => $data['grams'] ?? '200g',
-                            'photo' => $data['photo'] ?? '',
-                            'price' => $data['price'] ?? 0,
-                    'rating' => $data['reviewSum'] ?? $rating,
-                    'reviews' => $data['reviewCount'] ?? $reviews,
-                            'section' => $data['section'] ?? 'General',
-                    'subcategoryTitle' => !empty($data['subcategoryTitle']) ? $data['subcategoryTitle'] : 'General',
-                            'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                            'brandTitle' => $data['brandTitle'] ?? '',
-                            'brandID' => $data['brandID'] ?? '',
-                        ];
+            foreach ($allItems as $item) {
+                $data = $item['data'];
+                if (($data['isTrending'] ?? false) && ($data['isAvailable'] ?? false)) {
+                    $trendingProducts[] = $this->formatProductRow(array_merge($data, ['id' => $item['model']->id]), false);
                 }
             }
 
+            // Banners (top, published)
+            $banners = MartBanner::where('position', 'top')
+                ->where('is_publish', true)
+                ->orderBy('set_order')
+                ->get()
+                ->map(function ($b) {
+                    return [
+                        'id' => $b->id,
+                        'title' => $b->title ?? '',
+                        'text' => $b->text ?? '',
+                        'description' => $b->description ?? '',
+                        'photo' => $b->photo ?? '',
+                        'redirect_type' => $b->redirect_type ?? 'none',
+                        'productId' => $b->productId ?? null,
+                        'external_link' => $b->external_link ?? null,
+                        'position' => $b->position ?? 'top',
+                        'set_order' => $b->set_order ?? 0,
+                        'is_publish' => $b->is_publish ?? false,
+                    ];
+                })
+                ->toArray();
 
-            // =========================
-        // 4️⃣ Banners (Top Position)
-        // =========================
-        $bannersSnapshot = $firestore->collection('mart_banners')
-            ->where('position', '=', 'top')
-            ->where('is_publish', '=', true)
-            ->documents();
-
-        $banners = [];
-        foreach ($bannersSnapshot as $doc) {
-            if ($doc->exists()) {
-                $data = $doc->data();
-                $banners[] = [
-                    'id' => $data['id'] ?? $doc->id(),
-                    'title' => $data['title'] ?? '',
-                    'text' => $data['text'] ?? '',
-                    'description' => $data['description'] ?? '',
-                    'photo' => $data['photo'] ?? '',
-                    'redirect_type' => $data['redirect_type'] ?? 'none',
-                    'productId' => $data['productId'] ?? null,
-                    'external_link' => $data['external_link'] ?? null,
-                    'position' => $data['position'] ?? 'top',
-                    'set_order' => $data['set_order'] ?? 0,
-                    'is_publish' => $data['is_publish'] ?? false,
-                ];
-            }
-        }
-
-        // Sort banners by set_order ascending
-        usort($banners, function($a, $b) {
-            return ($a['set_order'] ?? 0) <=> ($b['set_order'] ?? 0);
-        });
-            // Best Seller Products
+            // Best Seller
             $bestSellerProducts = [];
-            foreach ($documents as $doc) {
-                if ($doc->exists()) {
-                    $data = $doc->data();
-
-                    if (($data['isBestSeller'] ?? false) && ($data['isAvailable'] ?? false)) {
-
-                        $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                        $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                        $bestSellerProducts[] = [
-                            'id' => $doc->id(),
-                            'disPrice' => $data['disPrice'] ?? 0,
-                            'name' => $data['name'] ?? 'Product',
-                            'description' => $data['description'] ?? 'Product description',
-                            'grams' => $data['grams'] ?? '200g',
-                            'photo' => $data['photo'] ?? '',
-                            'price' => $data['price'] ?? 0,
-                            'rating' => $data['reviewSum'] ?? $rating,
-                            'reviews' => $data['reviewCount'] ?? $reviews,
-                            'section' => $data['section'] ?? 'General',
-                            'subcategoryTitle' => $data['subcategoryTitle'] ?? 'category',
-                            'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                            'brandTitle' => $data['brandTitle'] ?? '',
-                            'brandID' => $data['brandID'] ?? '',
-                        ];
-                    }
+            foreach ($allItems as $item) {
+                $data = $item['data'];
+                if (($data['isBestSeller'] ?? false) && ($data['isAvailable'] ?? false)) {
+                    $bestSellerProducts[] = $this->formatProductRow(array_merge($data, ['id' => $item['model']->id]), false);
                 }
             }
 
-
-            // =========================
-        // 5️⃣ Sections (Grouped Subcategories) - REUSE DATA
-        // =========================
+            // Sections (from subcategories)
             $sections = [];
-            $seenSubcategories = []; // Track seen subcategories to prevent duplicates
-
-// Reuse the subcategories data we already fetched
-            foreach ($subcategoriesSnapshot as $sub) {
-                if (!$sub->exists()) continue;
-
-                $subData = $sub->data();
-                $sectionName = $subData['section'] ?? 'Others';
-                $subcategoryId = $subData['id'] ?? null;
-
+            $seenSubcategories = [];
+            foreach ($subcategories as $sub) {
+                $sectionName = $sub->section ?? 'Others';
+                $subcategoryId = $sub->id ?? null;
                 if (!$subcategoryId) continue;
-
-                // Prevent duplicates
-                $subcategoryKey = $sectionName . '_' . $subcategoryId;
-                if (isset($seenSubcategories[$subcategoryKey])) {
-                    continue;
-                }
-                $seenSubcategories[$subcategoryKey] = true;
-
+                $key = $sectionName . '_' . $subcategoryId;
+                if (isset($seenSubcategories[$key])) continue;
+                $seenSubcategories[$key] = true;
                 if (!isset($sections[$sectionName])) {
                     $sections[$sectionName] = [];
                 }
-
                 $sections[$sectionName][] = [
-                    'id'    => $subcategoryId,
-                    'title' => $subData['title'] ?? 'No Title',
-                    'photo' => $subData['photo'] ?? '/img/pro1.jpg',
+                    'id' => $subcategoryId,
+                    'title' => $sub->title ?? 'No Title',
+                    'photo' => $sub->photo ?? '/img/pro1.jpg',
                 ];
             }
-
-// ✅ Sort sections by subcategory count (descending)
             uasort($sections, function ($a, $b) {
                 return count($b) <=> count($a);
             });
 
-            // =========================
-// Steal Of Moment, New Arrival & Seasonal Products
-// =========================
+            // Steal of moment, New arrival, Seasonal
             $stealOfMomentProducts = [];
             $newArrivalProducts = [];
             $seasonalProducts = [];
-
-            foreach ($documents as $doc) {
-                if ($doc->exists()) {
-                    $data = $doc->data();
-
-                    if (($data['isStealOfMoment'] ?? false) && ($data['isAvailable'] ?? false)) {
-
-                        $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                        $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                        $stealOfMomentProducts[] = [
-                            'id' => $doc->id(),
-                            'disPrice' => $data['disPrice'] ?? 0,
-                            'name' => $data['name'] ?? 'Product',
-                            'description' => $data['description'] ?? 'Product description',
-                            'grams' => $data['grams'] ?? '200g',
-                            'photo' => $data['photo'] ?? '',
-                            'price' => $data['price'] ?? 0,
-                            'rating' => $data['reviewSum'] ?? $rating,
-                            'reviews' => $data['reviewCount'] ?? $reviews,
-                            'section' => $data['section'] ?? 'General',
-                            'subcategoryTitle' => $data['subcategoryTitle'] ?? 'category',
-                            'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                            'brandTitle' => $data['brandTitle'] ?? '',
-                            'brandID' => $data['brandID'] ?? '',
-                        ];
-                    }
-
-                    if (($data['isNew'] ?? false) && ($data['isAvailable'] ?? false)) {
-
-                        $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                        $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                        $newArrivalProducts[] = [
-                            'id' => $doc->id(),
-                            'disPrice' => $data['disPrice'] ?? 0,
-                            'name' => $data['name'] ?? 'Product',
-                            'description' => $data['description'] ?? 'Product description',
-                            'grams' => $data['grams'] ?? '200g',
-                            'photo' => $data['photo'] ?? '',
-                            'price' => $data['price'] ?? 0,
-                            'rating' => $data['reviewSum'] ?? $rating,
-                            'reviews' => $data['reviewCount'] ?? $reviews,
-                            'section' => $data['section'] ?? 'General',
-                            'subcategoryTitle' => $data['subcategoryTitle'] ?? 'category',
-                            'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                            'brandTitle' => $data['brandTitle'] ?? '',
-                            'brandID' => $data['brandID'] ?? '',
-                        ];
-                    }
-
-                    if (($data['isSeasonal'] ?? false) && ($data['isAvailable'] ?? false)) {
-
-                        $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                        $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                        $seasonalProducts[] = [
-                            'id' => $doc->id(),
-                            'disPrice' => $data['disPrice'] ?? 0,
-                            'name' => $data['name'] ?? 'Product',
-                            'description' => $data['description'] ?? 'Product description',
-                            'grams' => $data['grams'] ?? '200g',
-                            'photo' => $data['photo'] ?? '',
-                            'price' => $data['price'] ?? 0,
-                            'rating' => $data['reviewSum'] ?? $rating,
-                            'reviews' => $data['reviewCount'] ?? $reviews,
-                            'section' => $data['section'] ?? 'General',
-                            'subcategoryTitle' => $data['subcategoryTitle'] ?? 'category',
-                            'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                            'brandTitle' => $data['brandTitle'] ?? '',
-                        ];
-                    }
+            foreach ($allItems as $item) {
+                $data = $item['data'];
+                $id = $item['model']->id;
+                $row = array_merge($data, ['id' => $id]);
+                if (($data['isStealOfMoment'] ?? false) && ($data['isAvailable'] ?? false)) {
+                    $stealOfMomentProducts[] = $this->formatProductRow($row, false);
+                }
+                if (($data['isNew'] ?? false) && ($data['isAvailable'] ?? false)) {
+                    $newArrivalProducts[] = $this->formatProductRow($row, false);
+                }
+                if (($data['isSeasonal'] ?? false) && ($data['isAvailable'] ?? false)) {
+                    $seasonalProducts[] = $this->formatProductRow($row, false);
                 }
             }
 
-
-            // =========================
-        // 6️⃣ Items Grouped by Sections (using cached data)
-            // =========================
-        $itemsBySection = [];
-
-        // Group items by their section using cached data
-        foreach ($allItems as $item) {
-            $doc = $item['doc'];
-            $data = $item['data'];
-
-            // Only include available and published items
-            if (($data['isAvailable'] ?? false) && ($data['publish'] ?? false)) {
+            // Items by section
+            $itemsBySection = [];
+            foreach ($allItems as $item) {
+                $data = $item['data'];
+                if (!($data['isAvailable'] ?? false) || !($data['publish'] ?? false)) {
+                    continue;
+                }
                 $sectionName = $data['section'] ?? 'Others';
-
                 if (!isset($itemsBySection[$sectionName])) {
                     $itemsBySection[$sectionName] = [];
                 }
-
-                // Limit items per section to avoid performance issues
                 if (count($itemsBySection[$sectionName]) < 20) {
-                    $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-                    $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                    $itemsBySection[$sectionName][] = [
-                        'id' => $doc->id(),
-                        'disPrice' => $data['disPrice'] ?? 0,
-                        'name' => $data['name'] ?? 'Product',
-                        'description' => $data['description'] ?? 'Product description',
-                        'grams' => $data['grams'] ?? '200g',
-                        'photo' => $data['photo'] ?? '',
-                        'price' => $data['price'] ?? 0,
-                        'rating' => $data['reviewSum'] ?? $rating,
-                        'reviews' => $data['reviewCount'] ?? $reviews,
-                        'section' => $data['section'] ?? 'General',
-                        'subcategoryTitle' => !empty($data['subcategoryTitle']) ? $data['subcategoryTitle'] : 'General',
-                        'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                        'isBestSeller' => $data['isBestSeller'] ?? false,
-                        'isFeature' => $data['isFeature'] ?? false,
-                        'isSpotlight' => $data['isSpotlight'] ?? false,
-                        'isNew' => $data['isNew'] ?? false,
-                        'veg' => $data['veg'] ?? true,
-                        'nonveg' => $data['nonveg'] ?? false,
-                        'quantity' => $data['quantity'] ?? 0,
-                        'vendorID' => $data['vendorID'] ?? '',
-                        'vendorTitle' => $data['vendorTitle'] ?? '',
-                        'reviewSum' => $data['reviewSum'] ?? '',
-                        'reviewCount' => $data['reviewCount'] ?? '',
-                        'brandTitle' => $data['brandTitle'] ?? '',
-                        'brandID' => $data['brandID'] ?? '',
-                    ];
+                    $itemsBySection[$sectionName][] = array_merge(
+                        $this->formatProductRow(array_merge($data, ['id' => $item['model']->id]), false),
+                        [
+                            'isBestSeller' => $data['isBestSeller'] ?? false,
+                            'isFeature' => $data['isFeature'] ?? false,
+                            'isSpotlight' => $data['isSpotlight'] ?? false,
+                            'isNew' => $data['isNew'] ?? false,
+                            'veg' => $data['veg'] ?? true,
+                            'nonveg' => $data['nonveg'] ?? false,
+                            'quantity' => $data['quantity'] ?? 0,
+                            'vendorID' => $data['vendorID'] ?? '',
+                            'vendorTitle' => $data['vendorTitle'] ?? '',
+                            'reviewSum' => $data['reviewSum'] ?? '',
+                            'reviewCount' => $data['reviewCount'] ?? '',
+                        ]
+                    );
                 }
             }
-        }
-
-            // Sort items within each section by name
             foreach ($itemsBySection as &$sectionItems) {
-                usort($sectionItems, function($a, $b) {
+                usort($sectionItems, function ($a, $b) {
                     return strcmp($a['name'], $b['name']);
                 });
             }
 
-            // =========================
-            // 7️⃣ Performance Logging & Return to Blade
-            // =========================
-            $endTime = microtime(true);
-            $executionTime = round(($endTime - $startTime) * 1000, 2);
+            $executionTime = round((microtime(true) - $startTime) * 1000, 2);
+            \Log::info("Mart data loaded in {$executionTime}ms: " . count($categoryData) . " categories, " . count($products) . " spotlight, " . count($featuredProducts) . " featured, " . count($banners) . " banners, " . count($itemsBySection) . " sections");
 
-            \Log::info("Mart data loaded in {$executionTime}ms: " . count($categoryData) . " categories, " . count($products) . " spotlight products, " . count($featuredProducts) . " featured products, " . count($banners) . " banners, " . count($itemsBySection) . " sections with items");
-
-            // SEO data removed for performance optimization
             $seoData = [
                 'title' => 'JippyMart - Fresh Groceries & Daily Essentials Delivered',
                 'description' => 'Order fresh groceries, medicines, and daily essentials online. Fast delivery to your doorstep with quality guarantee.'
@@ -469,10 +243,10 @@ class MartController extends Controller
 
             return view('mart.index', [
                 'categories' => $categoryData,
-                'spotlight'  => $products,
-                'featured'   => $featuredProducts,
-                'banners'    => $banners,
-                'sections'   => $sections,
+                'spotlight' => $products,
+                'featured' => $featuredProducts,
+                'banners' => $banners,
+                'sections' => $sections,
                 'itemsBySection' => $itemsBySection,
                 'trendingProducts' => $trendingProducts,
                 'bestSellerProducts' => $bestSellerProducts,
@@ -481,18 +255,8 @@ class MartController extends Controller
                 'seasonalProducts' => $seasonalProducts,
                 'seoData' => $seoData
             ]);
-
-        } catch (FirebaseException $e) {
-            \Log::error('Firebase error in MartController index method: ' . $e->getMessage());
-            \Log::error('Firebase error details: ' . json_encode([
-                'code' => $e->getCode(),
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]));
-            return $this->getFallbackData();
         } catch (\Exception $e) {
-            \Log::error('General error in MartController index method: ' . $e->getMessage());
+            \Log::error('MartController index error: ' . $e->getMessage());
             return $this->getFallbackData();
         }
     }
@@ -500,161 +264,111 @@ class MartController extends Controller
     public function allItems(Request $request)
     {
         try {
-            // Initialize Firebase
-            $factory = (new Factory)->withServiceAccount(
-                base_path('storage/app/firebase/credentials.json')
-            );
-            $firestore = $factory->createFirestore()->database();
-
-            // Get filter parameters
             $categoryFilter = $request->get('category', '');
             $subcategoryFilter = $request->get('subcategory', '');
             $brandFilter = $request->get('brand', '');
             $brandIdFilter = $request->get('brandId', '');
             $priceMin = $request->get('price_min', '');
             $priceMax = $request->get('price_max', '');
-            $sortBy = $request->get('sort', 'name'); // name, price_low, price_high, rating
+            $sortBy = $request->get('sort', 'name');
             $search = $request->get('search', '');
 
-            // Fetch all published and available items
-            $itemsRef = $firestore->collection('mart_items');
-            $query = $itemsRef->where('publish', '=', true)
-                             ->where('isAvailable', '=', true);
+            $query = MartItem::where('publish', true)->where('isAvailable', true);
 
-            $documents = $query->documents();
-
-            $items = [];
-            $allBrands = []; // Collect all brands
-            foreach ($documents as $doc) {
-                if ($doc->exists()) {
-                    $data = $doc->data();
-
-                    // Collect brand for filter dropdown
-                    if (!empty($data['brandTitle'])) {
-                        $allBrands[$data['brandTitle']] = $data['brandTitle'];
-                    }
-
-                    // Apply filters
-                    if (!empty($categoryFilter) && ($data['categoryTitle'] ?? '') !== $categoryFilter) {
-                        continue;
-                    }
-                    if (!empty($subcategoryFilter) && ($data['subcategoryTitle'] ?? '') !== $subcategoryFilter) {
-                        continue;
-                    }
-                    if (!empty($brandIdFilter) && ($data['brandID'] ?? '') !== $brandIdFilter) {
-                        continue;
-                    }
-                    if (!empty($brandFilter) && ($data['brandTitle'] ?? '') !== $brandFilter) {
-                        continue;
-                    }
-                    // Enhanced search: Search in name, description, and brandTitle
-                    if (!empty($search)) {
-                        $searchLower = strtolower($search);
-                        $nameMatch = stripos($data['name'] ?? '', $search) !== false;
-                        $descMatch = stripos($data['description'] ?? '', $search) !== false;
-                        $brandMatch = stripos($data['brandTitle'] ?? '', $search) !== false;
-                        
-                        if (!$nameMatch && !$descMatch && !$brandMatch) {
-                            continue;
-                        }
-                    }
-
-                    $price = floatval($data['price'] ?? 0);
-                    if (!empty($priceMin) && $price < floatval($priceMin)) {
-                        continue;
-                    }
-                    if (!empty($priceMax) && $price > floatval($priceMax)) {
-                        continue;
-                    }
-
-                    $items[] = [
-                        'id' => $doc->id(),
-                        'disPrice' => $data['disPrice'] ?? 0,
-                        'name' => $data['name'] ?? 'Product',
-                        'description' => $data['description'] ?? 'Product description',
-                        'grams' => $data['grams'] ?? '200g',
-                        'photo' => $data['photo'] ?? '',
-                        'price' => $data['price'] ?? 0,
-                        'section' => $data['section'] ?? 'General',
-                        'subcategoryTitle' => !empty($data['subcategoryTitle']) ? $data['subcategoryTitle'] : 'General',
-                        'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                        'isBestSeller' => $data['isBestSeller'] ?? false,
-                        'isFeature' => $data['isFeature'] ?? false,
-                        'isSpotlight' => $data['isSpotlight'] ?? false,
-                        'isNew' => $data['isNew'] ?? false,
-                        'veg' => $data['veg'] ?? true,
-                        'nonveg' => $data['nonveg'] ?? false,
-                        'quantity' => $data['quantity'] ?? 0,
-                        'vendorID' => $data['vendorID'] ?? '',
-                        'vendorTitle' => $data['vendorTitle'] ?? '',
-                        'brandID' => $data['brandID'] ?? '',
-                        'brandTitle' => $data['brandTitle'] ?? '',
-                        'reviewSum' => $data['reviewSum'] ?? 0,
-                        'reviewCount' => $data['reviewCount'] ?? 0,
-                    ];
-                }
+            if (!empty($categoryFilter)) {
+                $query->whereRaw('LOWER(categoryTitle) = ?', [strtolower($categoryFilter)]);
+            }
+            if (!empty($subcategoryFilter)) {
+                $query->whereRaw('LOWER(subcategoryTitle) = ?', [strtolower($subcategoryFilter)]);
+            }
+            if (!empty($brandIdFilter)) {
+                $query->where('brandID', $brandIdFilter);
+            }
+            if (!empty($brandFilter)) {
+                $query->whereRaw('LOWER(brandTitle) = ?', [strtolower($brandFilter)]);
+            }
+            if (!empty($search)) {
+                $term = '%' . $search . '%';
+                $query->where(function ($q) use ($term) {
+                    $q->whereRaw('LOWER(name) LIKE ?', [strtolower($term)])
+                        ->orWhereRaw('LOWER(description) LIKE ?', [strtolower($term)])
+                        ->orWhereRaw('LOWER(brandTitle) LIKE ?', [strtolower($term)]);
+                });
+            }
+            if ($priceMin !== '') {
+                $query->where('price', '>=', (float) $priceMin);
+            }
+            if ($priceMax !== '') {
+                $query->where('price', '<=', (float) $priceMax);
             }
 
-            // Apply sorting
             switch ($sortBy) {
                 case 'price_low':
-                    usort($items, function($a, $b) {
-                        return floatval($a['price']) <=> floatval($b['price']);
-                    });
+                    $query->orderBy('price', 'asc');
                     break;
                 case 'price_high':
-                    usort($items, function($a, $b) {
-                        return floatval($b['price']) <=> floatval($a['price']);
-                    });
+                    $query->orderBy('price', 'desc');
                     break;
                 case 'rating':
-                    usort($items, function($a, $b) {
-                        return floatval($b['reviewSum']) <=> floatval($a['reviewSum']);
-                    });
+                    $query->orderBy('reviewSum', 'desc');
                     break;
-                default: // name
-                    usort($items, function($a, $b) {
-                        return strcmp($a['name'], $b['name']);
-                    });
+                default:
+                    $query->orderBy('name', 'asc');
                     break;
             }
 
-            // Get all categories for filter dropdown
-            $categoriesSnapshot = $firestore->collection('mart_categories')
-                ->where('publish', '=', true)
-                ->documents();
+            $itemsCollection = $query->get();
+            $items = $itemsCollection->map(function ($item) {
+                return [
+                    'id' => $item->id,
+                    'disPrice' => $item->disPrice ?? 0,
+                    'name' => $item->name ?? 'Product',
+                    'description' => $item->description ?? 'Product description',
+                    'grams' => $item->grams ?? '200g',
+                    'photo' => $item->photo ?? '',
+                    'price' => $item->price ?? 0,
+                    'section' => $item->section ?? 'General',
+                    'subcategoryTitle' => !empty($item->subcategoryTitle) ? $item->subcategoryTitle : 'General',
+                    'categoryTitle' => $item->categoryTitle ?? 'Category',
+                    'isBestSeller' => $item->isBestSeller ?? false,
+                    'isFeature' => $item->isFeature ?? false,
+                    'isSpotlight' => $item->isSpotlight ?? false,
+                    'isNew' => $item->isNew ?? false,
+                    'veg' => $item->veg ?? true,
+                    'nonveg' => $item->nonveg ?? false,
+                    'quantity' => $item->quantity ?? 0,
+                    'vendorID' => $item->vendorID ?? '',
+                    'vendorTitle' => $item->vendorTitle ?? '',
+                    'brandID' => $item->brandID ?? '',
+                    'brandTitle' => $item->brandTitle ?? '',
+                    'reviewSum' => $item->reviewSum ?? 0,
+                    'reviewCount' => $item->reviewCount ?? 0,
+                ];
+            })->toArray();
 
-            $categories = [];
-            foreach ($categoriesSnapshot as $category) {
-                if ($category->exists()) {
-                    $cat = $category->data();
-                    $categories[] = [
-                        'id' => $cat['id'] ?? null,
-                        'title' => $cat['title'] ?? 'No Title',
-                    ];
-                }
-            }
-
-            // Get all subcategories for filter dropdown
-            $subcategoriesSnapshot = $firestore->collection('mart_subcategories')
-                ->where('publish', '=', true)
-                ->documents();
-
-            $subcategories = [];
-            foreach ($subcategoriesSnapshot as $sub) {
-                if ($sub->exists()) {
-                    $subData = $sub->data();
-                    $subcategories[] = [
-                        'id' => $subData['id'] ?? null,
-                        'title' => $subData['title'] ?? 'No Title',
-                        'parent_category_title' => $subData['parent_category_title'] ?? '',
-                    ];
-                }
-            }
-
-            // Sort brands alphabetically
+            $allBrands = MartItem::where('publish', true)
+                ->where('isAvailable', true)
+                ->whereNotNull('brandTitle')
+                ->where('brandTitle', '!=', '')
+                ->distinct()
+                ->pluck('brandTitle', 'brandTitle')
+                ->toArray();
             ksort($allBrands);
-            
+
+            $categories = MartCategory::where('publish', true)
+                ->get()
+                ->map(fn ($c) => ['id' => $c->id, 'title' => $c->title ?? 'No Title'])
+                ->toArray();
+
+            $subcategories = MartSubcategory::where('publish', true)
+                ->get()
+                ->map(fn ($s) => [
+                    'id' => $s->id,
+                    'title' => $s->title ?? 'No Title',
+                    'parent_category_title' => $s->parent_category_title ?? '',
+                ])
+                ->toArray();
+
             \Log::info("All items loaded: " . count($items) . " items with filters applied");
 
             return view('mart.all-items', [
@@ -674,9 +388,8 @@ class MartController extends Controller
                 ],
                 'totalItems' => count($items),
             ]);
-
-        } catch (FirebaseException $e) {
-            \Log::error('Firebase error in MartController allItems method: ' . $e->getMessage());
+        } catch (\Exception $e) {
+            \Log::error('MartController allItems error: ' . $e->getMessage());
             return view('mart.all-items', [
                 'items' => [],
                 'categories' => [],
@@ -686,23 +399,7 @@ class MartController extends Controller
                     'category' => '',
                     'subcategory' => '',
                     'brand' => '',
-                    'price_min' => '',
-                    'price_max' => '',
-                    'sort' => 'name',
-                    'search' => '',
-                ],
-                'totalItems' => 0,
-            ]);
-        } catch (\Exception $e) {
-            \Log::error('General error in MartController allItems method: ' . $e->getMessage());
-            return view('mart.all-items', [
-                'items' => [],
-                'brands' => [],
-                'categories' => [],
-                'subcategories' => [],
-                'filters' => [
-                    'category' => '',
-                    'subcategory' => '',
+                    'brandId' => '',
                     'price_min' => '',
                     'price_max' => '',
                     'sort' => 'name',
@@ -716,103 +413,55 @@ class MartController extends Controller
     public function itemsBySubcategory($subcategoryTitle)
     {
         try {
-            // Initialize Firebase
-            $factory = (new Factory)->withServiceAccount(
-                base_path('storage/app/firebase/credentials.json')
-            );
-            $firestore = $factory->createFirestore()->database();
+            $categoryTitle = MartSubcategory::where('publish', true)
+                ->where('title', $subcategoryTitle)
+                ->value('parent_category_title');
 
-            // First, get category info from subcategory document directly (faster than querying items)
-            $categoryTitle = '';
-            $subcategoriesSnapshot = $firestore->collection('mart_subcategories')
-                ->where('publish', '=', true)
-                ->where('title', '=', $subcategoryTitle)
-                ->documents();
-
-            foreach ($subcategoriesSnapshot as $subDoc) {
-                if ($subDoc->exists()) {
-                    $subData = $subDoc->data();
-                    $categoryTitle = $subData['parent_category_title'] ?? '';
-                    break;
-                }
-            }
-
-            // If still no category found, try to get from one item (fallback)
             if (empty($categoryTitle)) {
-                $itemsRef = $firestore->collection('mart_items');
-                $sampleQuery = $itemsRef->where('publish', '=', true)
-                                       ->where('isAvailable', '=', true)
-                                       ->where('subcategoryTitle', '=', $subcategoryTitle)
-                                       ->limit(1);
-
-                $sampleDocuments = $sampleQuery->documents();
-                foreach ($sampleDocuments as $doc) {
-                    if ($doc->exists()) {
-                        $data = $doc->data();
-                        $categoryTitle = $data['categoryTitle'] ?? '';
-                        break;
-                    }
-                }
+                $sample = MartItem::where('publish', true)
+                    ->where('isAvailable', true)
+                    ->where('subcategoryTitle', $subcategoryTitle)
+                    ->first();
+                $categoryTitle = $sample ? ($sample->categoryTitle ?? '') : '';
             }
 
-            // Fetch ONLY items for this specific subcategory (much faster)
-            $itemsRef = $firestore->collection('mart_items');
-            $query = $itemsRef->where('publish', '=', true)
-                              ->where('isAvailable', '=', true)
-                              ->where('subcategoryTitle', '=', $subcategoryTitle);
+            $itemsCollection = MartItem::where('publish', true)
+                ->where('isAvailable', true)
+                ->where('subcategoryTitle', $subcategoryTitle)
+                ->orderBy('name')
+                ->get();
 
-            $documents = $query->documents();
-
-            $items = [];
-            foreach ($documents as $doc) {
-                if ($doc->exists()) {
-                    $data = $doc->data();
-
-//                    // Generate random rating between 4.0 and 5.0 if not present
-//                    $rating = $data['rating'] ?? round(4.0 + (mt_rand() / mt_getrandmax()) * 1.0, 1);
-//                    $reviews = $data['reviews'] ?? mt_rand(10, 500);
-
-                    $items[] = [
-                        'id' => $doc->id(),
-                        'disPrice' => $data['disPrice'] ?? 0,
-                        'name' => $data['name'] ?? 'Product',
-                        'description' => $data['description'] ?? 'Product description',
-                        'grams' => $data['grams'] ?? '200g',
-                        'photo' => $data['photo'] ?? '',
-                        'price' => $data['price'] ?? 0,
-//                        'rating' => $rating,
-//                        'reviews' => $reviews,
-                        'section' => $data['section'] ?? 'General',
-                        'subcategoryTitle' => $data['subcategoryTitle'] ?? 'category',
-                        'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                        'isBestSeller' => $data['isBestSeller'] ?? false,
-                        'isFeature' => $data['isFeature'] ?? false,
-                        'isSpotlight' => $data['isSpotlight'] ?? false,
-                        'isNew' => $data['isNew'] ?? false,
-                        'veg' => $data['veg'] ?? true,
-                        'nonveg' => $data['nonveg'] ?? false,
-                        'quantity' => $data['quantity'] ?? 0,
-                        'vendorID' => $data['vendorID'] ?? '',
-                        'vendorTitle' => $data['vendorTitle'] ?? '',
-                        'brandID' => $data['brandID'] ?? '',
-                        'brandTitle' => $data['brandTitle'] ?? '',
-                        'reviewSum' => $data['reviewSum'] ?? '',
-                        'reviewCount' => $data['reviewCount'] ?? '',
-                    ];
-                }
-            }
-
-            // Sort items by set_order or name
-            usort($items, function($a, $b) {
-                return strcmp($a['name'], $b['name']);
-            });
+            $items = $itemsCollection->map(function ($item) {
+                return [
+                    'id' => $item->id,
+                    'disPrice' => $item->disPrice ?? 0,
+                    'name' => $item->name ?? 'Product',
+                    'description' => $item->description ?? 'Product description',
+                    'grams' => $item->grams ?? '200g',
+                    'photo' => $item->photo ?? '',
+                    'price' => $item->price ?? 0,
+                    'section' => $item->section ?? 'General',
+                    'subcategoryTitle' => $item->subcategoryTitle ?? 'category',
+                    'categoryTitle' => $item->categoryTitle ?? 'Category',
+                    'isBestSeller' => $item->isBestSeller ?? false,
+                    'isFeature' => $item->isFeature ?? false,
+                    'isSpotlight' => $item->isSpotlight ?? false,
+                    'isNew' => $item->isNew ?? false,
+                    'veg' => $item->veg ?? true,
+                    'nonveg' => $item->nonveg ?? false,
+                    'quantity' => $item->quantity ?? 0,
+                    'vendorID' => $item->vendorID ?? '',
+                    'vendorTitle' => $item->vendorTitle ?? '',
+                    'brandID' => $item->brandID ?? '',
+                    'brandTitle' => $item->brandTitle ?? '',
+                    'reviewSum' => $item->reviewSum ?? '',
+                    'reviewCount' => $item->reviewCount ?? '',
+                ];
+            })->toArray();
 
             \Log::info("Items loaded for subcategory '{$subcategoryTitle}': " . count($items) . " items");
 
-            // Get subcategories for sidebar (without counting items for performance)
-            $subcategories = $this->getSubcategoriesForSidebar($firestore, $categoryTitle, $subcategoryTitle);
-
-            \Log::info("Found " . count($subcategories) . " subcategories for category '{$categoryTitle}'");
+            $subcategories = $this->getSubcategoriesForSidebar($categoryTitle, $subcategoryTitle);
 
             return view('mart.item-by-category', [
                 'items' => $items,
@@ -820,12 +469,11 @@ class MartController extends Controller
                 'categoryTitle' => $categoryTitle,
                 'subcategories' => $subcategories,
             ]);
-
-        } catch (FirebaseException $e) {
-            \Log::error('Firebase error in MartController itemsBySubcategory method: ' . $e->getMessage());
+        } catch (\Exception $e) {
+            \Log::error('MartController itemsBySubcategory error: ' . $e->getMessage());
             return view('mart.item-by-category', [
                 'items' => [],
-                'subcategoryTitle' => $subcategoryTitle,
+                'subcategoryTitle' => $subcategoryTitle ?? '',
                 'categoryTitle' => '',
                 'subcategories' => [],
             ]);
@@ -833,116 +481,76 @@ class MartController extends Controller
     }
 
     /**
-     * Get subcategories for sidebar with optimized item counting
+     * Get subcategories for sidebar with item counts (MySQL).
      */
-    private function getSubcategoriesForSidebar($firestore, $categoryTitle, $currentSubcategoryTitle)
+    private function getSubcategoriesForSidebar(string $categoryTitle, string $currentSubcategoryTitle): array
     {
         if (empty($categoryTitle)) {
             return [];
         }
 
-        // Step 1: Get all subcategories for the category
-        $subcategories = [];
-        $subcategoriesSnapshot = $firestore->collection('mart_subcategories')
-            ->where('publish', '=', true)
-            ->where('parent_category_title', '=', $categoryTitle)
-            ->documents();
+        $subs = MartSubcategory::where('publish', true)
+            ->where('parent_category_title', $categoryTitle)
+            ->get();
 
-        $subcategoryTitles = [];
-        foreach ($subcategoriesSnapshot as $sub) {
-            if ($sub->exists()) {
-                $subData = $sub->data();
-                $subcategoryTitles[] = $subData['title'] ?? '';
+        $subcategoryTitles = $subs->pluck('title')->filter()->toArray();
+        $itemCounts = $this->getSubcategoryItemCounts($subcategoryTitles);
 
-                $subcategories[] = [
-                    'id'    => $subData['id'] ?? null,
-                    'title' => $subData['title'] ?? 'No Title',
-                    'photo' => $subData['photo'] ?? '/img/pro1.jpg',
-                    'isActive' => ($subData['title'] ?? '') === $currentSubcategoryTitle,
-                    'itemCount' => 0, // Will be updated below
-                ];
-            }
-        }
+        $subcategories = $subs->map(function ($sub) use ($currentSubcategoryTitle, $itemCounts) {
+            return [
+                'id' => $sub->id,
+                'title' => $sub->title ?? 'No Title',
+                'photo' => $sub->photo ?? '/img/pro1.jpg',
+                'isActive' => ($sub->title ?? '') === $currentSubcategoryTitle,
+                'itemCount' => $itemCounts[$sub->title] ?? 0,
+            ];
+        })->toArray();
 
-        // Step 2: Get item counts for all subcategories in one optimized query
-        if (!empty($subcategoryTitles)) {
-            $itemCounts = $this->getSubcategoryItemCounts($firestore, $subcategoryTitles);
-
-            // Step 3: Update subcategories with actual counts
-            foreach ($subcategories as &$subcategory) {
-                $subcategory['itemCount'] = $itemCounts[$subcategory['title']] ?? 0;
-            }
-        }
-
-        // Step 4: Sort subcategories by item count (high to low), then by title
-        usort($subcategories, function($a, $b) {
-            // First sort by item count (descending)
-            $countComparison = $b['itemCount'] <=> $a['itemCount'];
-            if ($countComparison !== 0) {
-                return $countComparison;
-            }
-            // If counts are equal, sort by title (ascending)
-            return strcmp($a['title'], $b['title']);
+        usort($subcategories, function ($a, $b) {
+            $cmp = ($b['itemCount'] ?? 0) <=> ($a['itemCount'] ?? 0);
+            return $cmp !== 0 ? $cmp : strcmp($a['title'], $b['title']);
         });
 
         return $subcategories;
     }
 
     /**
-     * Optimized method to get item counts for multiple subcategories
+     * Get item counts per subcategory (MySQL).
      */
-    private function getSubcategoryItemCounts($firestore, $subcategoryTitles)
+    private function getSubcategoryItemCounts(array $subcategoryTitles): array
     {
-        $itemCounts = [];
+        if (empty($subcategoryTitles)) {
+            return [];
+        }
 
-        // Initialize all counts to 0
+        $counts = MartItem::where('publish', true)
+            ->where('isAvailable', true)
+            ->whereIn('subcategoryTitle', $subcategoryTitles)
+            ->selectRaw('subcategoryTitle, COUNT(*) as cnt')
+            ->groupBy('subcategoryTitle')
+            ->pluck('cnt', 'subcategoryTitle')
+            ->toArray();
+
+        $result = [];
         foreach ($subcategoryTitles as $title) {
-            $itemCounts[$title] = 0;
+            $result[$title] = (int) ($counts[$title] ?? 0);
         }
-
-        try {
-            // Single query to get all items for all subcategories
-            $itemsSnapshot = $firestore->collection('mart_items')
-                ->where('publish', '=', true)
-                ->where('isAvailable', '=', true)
-                ->documents();
-
-            // Count items by subcategory
-            foreach ($itemsSnapshot as $doc) {
-                if ($doc->exists()) {
-                    $data = $doc->data();
-                    $subcategoryTitle = $data['subcategoryTitle'] ?? '';
-
-                    if (in_array($subcategoryTitle, $subcategoryTitles)) {
-                        $itemCounts[$subcategoryTitle]++;
-                    }
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::error('Error getting subcategory item counts: ' . $e->getMessage());
-            // Return zero counts if there's an error
-        }
-
-        return $itemCounts;
+        return $result;
     }
 
     public function search(Request $request)
     {
         try {
             $query = $request->get('q', '');
-            $type = $request->get('type', 'search'); // 'search' or 'suggestions'
+            $type = $request->get('type', 'search');
 
-            // Handle suggestions request
             if ($type === 'suggestions') {
                 if (strlen($query) < 2) {
                     return response()->json([]);
                 }
-
-                $suggestions = $this->getSearchSuggestions($query);
-                return response()->json($suggestions);
+                return response()->json($this->getSearchSuggestions($query));
             }
 
-            // Handle regular search request
             if (empty($query)) {
                 return view('mart.search-results', [
                     'items' => [],
@@ -952,7 +560,6 @@ class MartController extends Controller
             }
 
             $items = $this->getSearchResults($query);
-
             \Log::info("Search completed for query '{$query}': " . count($items) . " items found");
 
             return view('mart.search-results', [
@@ -960,225 +567,161 @@ class MartController extends Controller
                 'query' => $query,
                 'totalResults' => count($items),
             ]);
-
-        } catch (FirebaseException $e) {
-            \Log::error('Firebase error in MartController search method: ' . $e->getMessage());
-
+        } catch (\Exception $e) {
+            \Log::error('MartController search error: ' . $e->getMessage());
             if ($request->get('type') === 'suggestions') {
                 return response()->json([]);
             }
-
             return view('mart.search-results', [
                 'items' => [],
-                'query' => $query ?? '',
+                'query' => $request->get('q', ''),
                 'totalResults' => 0,
             ]);
         }
     }
 
     /**
-     * Get search results for products
+     * Get search results for products (MySQL).
      */
-    private function getSearchResults($query)
+    private function getSearchResults(string $query): array
     {
-        // Initialize Firebase
-        $factory = (new Factory)->withServiceAccount(
-            base_path('storage/app/firebase/credentials.json')
-        );
-        $firestore = $factory->createFirestore()->database();
+        $term = '%' . strtolower($query) . '%';
+        $items = MartItem::where('publish', true)
+            ->where('isAvailable', true)
+            ->where(function ($q) use ($term) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(categoryTitle) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(subcategoryTitle) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(section) LIKE ?', [$term]);
+            })
+            ->orderBy('name')
+            ->get();
 
-        // Search in mart_items collection
-        $itemsRef = $firestore->collection('mart_items');
-        $documents = $itemsRef->where('publish', '=', true)
-                             ->where('isAvailable', '=', true)
-                             ->documents();
-
-        $items = [];
-        $searchQuery = strtolower($query);
-
-        foreach ($documents as $doc) {
-            if ($doc->exists()) {
-                $data = $doc->data();
-
-                // Search in multiple fields
-                $name = strtolower($data['name'] ?? '');
-                $description = strtolower($data['description'] ?? '');
-                $categoryTitle = strtolower($data['categoryTitle'] ?? '');
-                $subcategoryTitle = strtolower($data['subcategoryTitle'] ?? '');
-                $section = strtolower($data['section'] ?? '');
-
-                // Check if query matches any field
-                if (strpos($name, $searchQuery) !== false ||
-                    strpos($description, $searchQuery) !== false ||
-                    strpos($categoryTitle, $searchQuery) !== false ||
-                    strpos($subcategoryTitle, $searchQuery) !== false ||
-                    strpos($section, $searchQuery) !== false) {
-
-                    $items[] = [
-                        'id' => $doc->id(),
-                        'disPrice' => $data['disPrice'] ?? 0,
-                        'name' => $data['name'] ?? 'Product',
-                        'description' => $data['description'] ?? 'Product description',
-                        'grams' => $data['grams'] ?? '200g',
-                        'photo' => $data['photo'] ?? '',
-                        'price' => $data['price'] ?? 0,
-                        'section' => $data['section'] ?? 'General',
-                        'subcategoryTitle' => $data['subcategoryTitle'] ?? 'category',
-                        'categoryTitle' => $data['categoryTitle'] ?? 'Category',
-                        'isBestSeller' => $data['isBestSeller'] ?? false,
-                        'isFeature' => $data['isFeature'] ?? false,
-                        'isSpotlight' => $data['isSpotlight'] ?? false,
-                        'isNew' => $data['isNew'] ?? false,
-                        'veg' => $data['veg'] ?? true,
-                        'nonveg' => $data['nonveg'] ?? false,
-                        'quantity' => $data['quantity'] ?? 0,
-                        'vendorID' => $data['vendorID'] ?? '',
-                        'vendorTitle' => $data['vendorTitle'] ?? '',
-                        'reviewSum' => $data['reviewSum'] ?? '',
-                        'reviewCount' => $data['reviewCount'] ?? '',
-                    ];
-                }
-            }
-        }
-
-        // Sort items by name
-        usort($items, function($a, $b) {
-            return strcmp($a['name'], $b['name']);
-        });
-
-        return $items;
+        return $items->map(function ($item) {
+            return [
+                'id' => $item->id,
+                'disPrice' => $item->disPrice ?? 0,
+                'name' => $item->name ?? 'Product',
+                'description' => $item->description ?? 'Product description',
+                'grams' => $item->grams ?? '200g',
+                'photo' => $item->photo ?? '',
+                'price' => $item->price ?? 0,
+                'section' => $item->section ?? 'General',
+                'subcategoryTitle' => $item->subcategoryTitle ?? 'category',
+                'categoryTitle' => $item->categoryTitle ?? 'Category',
+                'isBestSeller' => $item->isBestSeller ?? false,
+                'isFeature' => $item->isFeature ?? false,
+                'isSpotlight' => $item->isSpotlight ?? false,
+                'isNew' => $item->isNew ?? false,
+                'veg' => $item->veg ?? true,
+                'nonveg' => $item->nonveg ?? false,
+                'quantity' => $item->quantity ?? 0,
+                'vendorID' => $item->vendorID ?? '',
+                'vendorTitle' => $item->vendorTitle ?? '',
+                'reviewSum' => $item->reviewSum ?? '',
+                'reviewCount' => $item->reviewCount ?? '',
+            ];
+        })->toArray();
     }
 
     /**
-     * Get search suggestions for autocomplete
+     * Get search suggestions for autocomplete (MySQL).
      */
-    private function getSearchSuggestions($query)
+    private function getSearchSuggestions(string $query): array
     {
-        // Initialize Firebase
-        $factory = (new Factory)->withServiceAccount(
-            base_path('storage/app/firebase/credentials.json')
-        );
-        $firestore = $factory->createFirestore()->database();
-
-        // Get all items for suggestions
-        $itemsRef = $firestore->collection('mart_items');
-        $documents = $itemsRef->where('publish', '=', true)
-                             ->where('isAvailable', '=', true)
-                             ->documents();
-
-        $suggestions = [];
         $searchQuery = strtolower($query);
+        $suggestions = [];
         $seen = [];
 
-        foreach ($documents as $doc) {
-            if ($doc->exists()) {
-                $data = $doc->data();
+        $items = MartItem::where('publish', true)
+            ->where('isAvailable', true)
+            ->limit(500)
+            ->get();
 
-                // Get unique suggestions from name, category, and subcategory
-                $name = strtolower($data['name'] ?? '');
-                $categoryTitle = strtolower($data['categoryTitle'] ?? '');
-                $subcategoryTitle = strtolower($data['subcategoryTitle'] ?? '');
+        foreach ($items as $item) {
+            $name = strtolower($item->name ?? '');
+            $categoryTitle = strtolower($item->categoryTitle ?? '');
+            $subcategoryTitle = strtolower($item->subcategoryTitle ?? '');
 
-                // Check name matches
-                if (strpos($name, $searchQuery) === 0 && !in_array($name, $seen)) {
-                    $suggestions[] = [
-                        'text' => $data['name'],
-                        'type' => 'product',
-                        'category' => $data['categoryTitle'] ?? '',
-                        'subcategory' => $data['subcategoryTitle'] ?? ''
-                    ];
-                    $seen[] = $name;
-                }
-
-                // Check category matches
-                if (strpos($categoryTitle, $searchQuery) === 0 && !in_array($categoryTitle, $seen)) {
-                    $suggestions[] = [
-                        'text' => $data['categoryTitle'],
-                        'type' => 'category',
-                        'category' => $data['categoryTitle'] ?? '',
-                        'subcategory' => ''
-                    ];
-                    $seen[] = $categoryTitle;
-                }
-
-                // Check subcategory matches
-                if (strpos($subcategoryTitle, $searchQuery) === 0 && !in_array($subcategoryTitle, $seen)) {
-                    $suggestions[] = [
-                        'text' => $data['subcategoryTitle'],
-                        'type' => 'subcategory',
-                        'category' => $data['categoryTitle'] ?? '',
-                        'subcategory' => $data['subcategoryTitle'] ?? ''
-                    ];
-                    $seen[] = $subcategoryTitle;
-                }
-
-                // Limit suggestions to 10
-                if (count($suggestions) >= 10) {
-                    break;
-                }
+            if (strpos($name, $searchQuery) === 0 && !in_array($name, $seen)) {
+                $suggestions[] = [
+                    'text' => $item->name,
+                    'type' => 'product',
+                    'category' => $item->categoryTitle ?? '',
+                    'subcategory' => $item->subcategoryTitle ?? ''
+                ];
+                $seen[] = $name;
+            }
+            if (strpos($categoryTitle, $searchQuery) === 0 && !in_array($categoryTitle, $seen)) {
+                $suggestions[] = [
+                    'text' => $item->categoryTitle,
+                    'type' => 'category',
+                    'category' => $item->categoryTitle ?? '',
+                    'subcategory' => ''
+                ];
+                $seen[] = $categoryTitle;
+            }
+            if (strpos($subcategoryTitle, $searchQuery) === 0 && !in_array($subcategoryTitle, $seen)) {
+                $suggestions[] = [
+                    'text' => $item->subcategoryTitle,
+                    'type' => 'subcategory',
+                    'category' => $item->categoryTitle ?? '',
+                    'subcategory' => $item->subcategoryTitle ?? ''
+                ];
+                $seen[] = $subcategoryTitle;
+            }
+            if (count($suggestions) >= 10) {
+                break;
             }
         }
 
-        // Sort suggestions by type (products first, then categories, then subcategories)
-        usort($suggestions, function($a, $b) {
+        usort($suggestions, function ($a, $b) {
             $typeOrder = ['product' => 0, 'category' => 1, 'subcategory' => 2];
             return $typeOrder[$a['type']] <=> $typeOrder[$b['type']];
         });
 
-        return array_slice($suggestions, 0, 8); // Return max 8 suggestions
+        return array_slice($suggestions, 0, 8);
     }
 
     /**
-     * Fetch mart coupons from Firebase
+     * Fetch mart coupons (MySQL).
      */
     public function getMartCoupons()
     {
         try {
-            // Initialize Firebase
-            $factory = (new Factory)->withServiceAccount(
-                base_path('storage/app/firebase/credentials.json')
-            );
-            $firestore = $factory->createFirestore()->database();
-
-            // Fetch mart coupons
-            $couponsRef = $firestore->collection('coupons')
-                ->where('cType', '==', 'mart')
-                ->where('isEnabled', '==', true)
-                ->where('isPublic', '==', true)
-                ->where('expiresAt', '>=', new \DateTime())
-                ->documents();
-
-            $coupons = [];
-            foreach ($couponsRef as $doc) {
-                if ($doc->exists()) {
-                    $data = $doc->data();
-                    $coupons[] = [
-                        'id' => $doc->id(),
-                        'code' => $data['code'] ?? '',
-                        'description' => $data['description'] ?? '',
-                        'discount' => $data['discount'] ?? 0,
-                        'discountType' => $data['discountType'] ?? 'Fix Price',
-                        'item_value' => $data['item_value'] ?? 0,
-                        'expiresAt' => $data['expiresAt'] ?? null,
-                        'image' => $data['image'] ?? '',
-                        'usageLimit' => $data['usageLimit'] ?? 0,
-                        'usedCount' => $data['usedCount'] ?? 0,
+            $now = Carbon::now();
+            $coupons = Coupon::where('cType', 'mart')
+                ->where('isEnabled', true)
+                ->where('isPublic', true)
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('expiresAt')->orWhere('expiresAt', '>=', $now);
+                })
+                ->get()
+                ->map(function ($c) {
+                    return [
+                        'id' => $c->id,
+                        'code' => $c->code ?? '',
+                        'description' => $c->description ?? '',
+                        'discount' => $c->discount ?? 0,
+                        'discountType' => $c->discountType ?? 'Fix Price',
+                        'item_value' => $c->item_value ?? 0,
+                        'expiresAt' => $c->expiresAt ?? null,
+                        'image' => $c->image ?? '',
+                        'usageLimit' => $c->usageLimit ?? 0,
+                        'usedCount' => $c->usedCount ?? 0,
                     ];
-                }
-            }
-
-            // Sort coupons by discount amount (highest first)
-            usort($coupons, function($a, $b) {
-                return $b['discount'] <=> $a['discount'];
-            });
+                })
+                ->sortByDesc('discount')
+                ->values()
+                ->toArray();
 
             return response()->json([
                 'status' => true,
                 'coupons' => $coupons
             ]);
-
-        } catch (FirebaseException $e) {
-            \Log::error('Firebase error in MartController getMartCoupons method: ' . $e->getMessage());
+        } catch (\Exception $e) {
+            \Log::error('MartController getMartCoupons error: ' . $e->getMessage());
             return response()->json([
                 'status' => false,
                 'message' => 'Failed to fetch coupons',
@@ -1188,13 +731,13 @@ class MartController extends Controller
     }
 
     /**
-     * Apply mart coupon
+     * Apply mart coupon (MySQL).
      */
     public function applyMartCoupon(Request $request)
     {
         try {
             $couponCode = $request->input('coupon_code');
-            $cartTotal = $request->input('cart_total', 0);
+            $cartTotal = (float) $request->input('cart_total', 0);
 
             if (!$couponCode) {
                 return response()->json([
@@ -1203,40 +746,23 @@ class MartController extends Controller
                 ]);
             }
 
-            // Initialize Firebase
-            $factory = (new Factory)->withServiceAccount(
-                base_path('storage/app/firebase/credentials.json')
-            );
-            $firestore = $factory->createFirestore()->database();
+            $coupon = Coupon::where('code', $couponCode)
+                ->where('cType', 'mart')
+                ->where('isEnabled', true)
+                ->where('isPublic', true)
+                ->where(function ($q) {
+                    $q->whereNull('expiresAt')->orWhere('expiresAt', '>=', Carbon::now());
+                })
+                ->first();
 
-            // Fetch coupon from Firebase
-            $couponRef = $firestore->collection('coupons')
-                ->where('code', '==', $couponCode)
-                ->where('cType', '==', 'mart')
-                ->where('isEnabled', '==', true)
-                ->where('isPublic', '==', true)
-                ->where('expiresAt', '>=', new \DateTime())
-                ->limit(1)
-                ->documents();
-
-            $couponData = null;
-            foreach ($couponRef as $doc) {
-                if ($doc->exists()) {
-                    $couponData = $doc->data();
-                    $couponData['id'] = $doc->id();
-                    break;
-                }
-            }
-
-            if (!$couponData) {
+            if (!$coupon) {
                 return response()->json([
                     'status' => false,
                     'message' => 'Invalid or expired coupon code'
                 ]);
             }
 
-            // Check minimum order value
-            $minOrderValue = $couponData['item_value'] ?? 0;
+            $minOrderValue = (float) ($coupon->item_value ?? 0);
             if ($cartTotal < $minOrderValue) {
                 return response()->json([
                     'status' => false,
@@ -1244,9 +770,8 @@ class MartController extends Controller
                 ]);
             }
 
-            // Check usage limit
-            $usageLimit = $couponData['usageLimit'] ?? 0;
-            $usedCount = $couponData['usedCount'] ?? 0;
+            $usageLimit = (int) ($coupon->usageLimit ?? 0);
+            $usedCount = (int) ($coupon->usedCount ?? 0);
             if ($usageLimit > 0 && $usedCount >= $usageLimit) {
                 return response()->json([
                     'status' => false,
@@ -1254,9 +779,8 @@ class MartController extends Controller
                 ]);
             }
 
-            // Calculate discount
-            $discount = $couponData['discount'] ?? 0;
-            $discountType = $couponData['discountType'] ?? 'Fix Price';
+            $discount = (float) ($coupon->discount ?? 0);
+            $discountType = $coupon->discountType ?? 'Fix Price';
 
             if ($discountType === 'Percentage') {
                 $discountAmount = ($cartTotal * $discount) / 100;
@@ -1264,7 +788,6 @@ class MartController extends Controller
                 $discountAmount = $discount;
             }
 
-            // Ensure discount doesn't exceed cart total
             if ($discountAmount > $cartTotal) {
                 $discountAmount = $cartTotal;
             }
@@ -1273,17 +796,16 @@ class MartController extends Controller
                 'status' => true,
                 'message' => 'Coupon applied successfully',
                 'coupon' => [
-                    'id' => $couponData['id'],
-                    'code' => $couponData['code'],
+                    'id' => $coupon->id,
+                    'code' => $coupon->code,
                     'discount' => $discount,
                     'discountType' => $discountType,
                     'discountAmount' => $discountAmount,
-                    'description' => $couponData['description'] ?? ''
+                    'description' => $coupon->description ?? ''
                 ]
             ]);
-
-        } catch (FirebaseException $e) {
-            \Log::error('Firebase error in MartController applyMartCoupon method: ' . $e->getMessage());
+        } catch (\Exception $e) {
+            \Log::error('MartController applyMartCoupon error: ' . $e->getMessage());
             return response()->json([
                 'status' => false,
                 'message' => 'Failed to apply coupon'
@@ -1292,11 +814,11 @@ class MartController extends Controller
     }
 
     /**
-     * Get fallback data when Firebase is unavailable
+     * Get fallback data when database is unavailable or error occurs
      */
     private function getFallbackData()
     {
-        \Log::info('Using fallback data due to Firebase unavailability');
+        \Log::info('Using fallback data due to database unavailability or error');
 
         // SEO data removed for performance optimization
         $seoData = [
@@ -1433,4 +955,16 @@ class MartController extends Controller
         }
     }
 
+    /**
+     * Check if mart is available in the given zone (vendors with vType = 'mart' and zoneID = zone_id).
+     * Returns JSON: { "mart_available": true|false }
+     */
+    public function checkZone(Request $request)
+    {
+        $zoneId = $request->get('zone_id', '');
+        $martAvailable = Vendor::hasMartInZone((string) $zoneId);
+        return response()->json([
+            'mart_available' => $martAvailable,
+        ]);
+    }
 }

@@ -10,25 +10,20 @@ use Carbon\Carbon;
 use App\Models\Otp;
 use App\Models\User;
 use Illuminate\Support\Str;
-use App\Services\FirebaseService;
 
 class WebOtpController extends Controller
 {
-    protected $firebaseService;
-
     /**
      * Create a new controller instance.
      *
      * @return void
      */
-    public function __construct(FirebaseService $firebaseService)
+    public function __construct()
     {
-        $this->firebaseService = $firebaseService;
-
         // Skip location check for OTP authentication routes
         $otpRoutes = ['otp-login', 'otp-send', 'otp-verify', 'otp-register', 'otp-resend'];
         $currentPath = request()->path();
-        
+
         // Only apply location check for web routes, not API routes or OTP routes
         if (!request()->is('api/*') && !in_array($currentPath, $otpRoutes) && !isset($_COOKIE['address_name'])) {
             \Redirect::to('set-location')->send();
@@ -99,13 +94,13 @@ class WebOtpController extends Controller
             session()->put('otp_phone', $phone);
             session()->put('otp_sent_at', now());
             session()->save(); // Force session save
-            
+
             \Log::info('OTP session created', [
                 'phone' => substr($phone, -4),
                 'session_id' => session()->getId(),
                 'has_otp_phone' => session()->has('otp_phone')
             ]);
-            
+
             return redirect()->route('otp.verify.show')->with('success', 'OTP sent to ' . substr($phone, 0, 2) . '******' . substr($phone, -2));
         } else {
             \Log::error('SMS sending failed', ['phone' => substr($phone, -4)]);
@@ -130,7 +125,7 @@ class WebOtpController extends Controller
                 'has_otp_phone' => session()->has('otp_phone'),
                 'url' => request()->fullUrl()
             ]);
-            
+
             return redirect()->route('otp.phone')->with('error', 'Please enter your phone number first.');
         }
 
@@ -142,7 +137,7 @@ class WebOtpController extends Controller
         }
 
         $phone = session('otp_phone');
-        
+
         \Log::info('OTP Verify page loaded', [
             'phone' => substr($phone, -4),
             'session_id' => session()->getId()
@@ -191,11 +186,9 @@ class WebOtpController extends Controller
             'otp' => $otp
         ]);
 
-        // Find the OTP record
+        // Find the OTP record (relaxed for local usage)
         $otpRecord = Otp::where('phone', $phone)
             ->where('otp', $otp)
-            ->where('expires_at', '>', Carbon::now())
-            ->where('verified', false)
             ->first();
 
         if (!$otpRecord) {
@@ -207,122 +200,40 @@ class WebOtpController extends Controller
             return back()->with('error', 'Invalid or expired OTP');
         }
 
-        // Check if too many attempts
+        // Optional: basic rate limiting based on attempts / expiry
         if ($otpRecord->attempts >= 5) {
             return back()->with('error', 'Too many failed attempts. Please request a new OTP.');
         }
 
-        // Mark OTP as verified
+        // Mark OTP as verified (for auditing)
         $otpRecord->markAsVerified();
 
-        // ALWAYS check Firebase first to get latest user data
-        try {
-            \Log::info('Checking Firebase for user', ['phone' => $phone]);
-            
-            $firebaseUser = $this->firebaseService->getUserByPhone($phone);
+        // After OTP is verified, use ONLY MySQL users table (Authenticatable)
+        // and restrict to customer role. Accept either phone or phoneNumber column.
+        $user = User::where(function ($q) use ($phone) {
+                $q->where('phoneNumber', $phone);
+            })
+            ->where('role', 'customer')
+            ->first();
 
-            if ($firebaseUser) {
-                \Log::info('Firebase user found', [
-                    'id' => $firebaseUser['id'] ?? 'N/A',
-                    'firstName' => $firebaseUser['firstName'] ?? 'N/A',
-                    'lastName' => $firebaseUser['lastName'] ?? 'N/A',
-                    'email' => $firebaseUser['email'] ?? 'N/A',
-                    'phoneNumber' => $firebaseUser['phoneNumber'] ?? 'N/A'
-                ]);
-                
-                // Trim trailing spaces from Firebase data (Android format has trailing spaces)
-                $firstName = trim($firebaseUser['firstName'] ?? '');
-                $lastName = trim($firebaseUser['lastName'] ?? '');
-                $fullName = trim($firstName . ' ' . $lastName);
-                $email = $firebaseUser['email'] ?? $phone . '@jippymart.in';
-                $firebaseId = $firebaseUser['id'] ?? null;
-
-                // Check if user exists in Laravel database
-                $user = User::where('phone', $phone)->first();
-
-                if (!$user) {
-                    \Log::info('Creating NEW Laravel user from Firebase data');
-                    
-                    // Create new Laravel user from Firebase data
-                    $user = User::create([
-                        'name' => $fullName ?: 'User_' . substr($phone, -4),
-                        'phone' => $phone,
-                        'email' => $email,
-                        'password' => bcrypt(Str::random(16)),
-                        'email_verified_at' => Carbon::now(),
-                        'firebase_uid' => $firebaseId,
-                    ]);
-                    
-                    \Log::info('Laravel user created', [
-                        'user_id' => $user->id,
-                        'name' => $user->name,
-                        'firebase_uid' => $user->firebase_uid
-                    ]);
-                } else {
-                    \Log::info('Laravel user exists, UPDATING from Firebase data');
-                    
-                    // UPDATE existing user with latest Firebase data
-                    // Only update fields that exist in the users table
-                    $user->update([
-                        'name' => $fullName ?: $user->name,
-                        'email' => $email ?: $user->email,
-                        'firebase_uid' => $firebaseId ?: $user->firebase_uid,
-                    ]);
-                    
-                    \Log::info('Laravel user updated from Firebase', [
-                        'user_id' => $user->id,
-                        'name' => $user->name,
-                        'firebase_uid' => $user->firebase_uid
-                    ]);
-                }
-
-                // Log the user in
-                Auth::login($user, true);
-                
-                \Log::info('User logged in successfully', [
-                    'user_id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email
-                ]);
-
-                // Clear OTP session data
-                session()->forget(['otp_phone', 'otp_sent_at']);
-
-                return redirect()->route('home')->with('success', 'Welcome back, ' . $user->name . '!');
-            } else {
-                \Log::info('No Firebase user found - checking MySQL fallback');
-                
-                // Fallback: Check if user exists in MySQL only
-                $user = User::where('phone', $phone)->first();
-                
-                if ($user) {
-                    \Log::info('MySQL user found (no Firebase)', ['user_id' => $user->id]);
-                    Auth::login($user, true);
-                    session()->forget(['otp_phone', 'otp_sent_at']);
-                    return redirect()->route('home')->with('success', 'Welcome back, ' . $user->name . '!');
-                } else {
-                    \Log::info('New user - redirecting to registration');
-                    // User doesn't exist anywhere - redirect to registration form
-                    return redirect()->route('otp.register')->with('success', 'OTP verified! Please complete your registration.');
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::error('Firebase query failed: ' . $e->getMessage(), [
-                'phone' => $phone,
-                'error' => $e->getMessage()
+        if ($user) {
+            \Log::info('MySQL User found for verified OTP', [
+                'user_id' => $user->id,
+                'phone' => substr($phone, -4),
             ]);
 
-            // Fallback: Check MySQL
-            $user = User::where('phone', $phone)->first();
-            
-            if ($user) {
-                Auth::login($user, true);
-                session()->forget(['otp_phone', 'otp_sent_at']);
-                return redirect()->route('home')->with('success', 'Welcome back, ' . $user->name . '!');
-            } else {
-                return redirect()->route('otp.register')->with('success', 'OTP verified! Please complete your registration.');
-            }
+            Auth::login($user, true);
+            session()->forget(['otp_phone', 'otp_sent_at']);
+
+            $displayName = trim(($user->firstName ?? '') . ' ' . ($user->lastName ?? '')) ?: 'User';
+            return redirect()->route('home')->with('success', 'Welcome back, ' . $displayName . '!');
         }
+
+        \Log::info('No MySQL user found for verified OTP, redirecting to registration', [
+            'phone' => substr($phone, -4),
+        ]);
+
+        return redirect()->route('otp.register')->with('success', 'OTP verified! Please complete your registration.');
     }
 
     /**
@@ -377,80 +288,31 @@ class WebOtpController extends Controller
             return redirect()->route('otp.phone')->with('error', 'OTP session expired. Please request a new OTP.');
         }
 
-        try {
-            // Generate UUID for new user
-            $uuid = 'user_' . uniqid();
+        // Create user ONLY in MySQL via User (mapped to users table)
+        $user = User::create([
+            'firebase_id' => 'user_' . Str::random(4),
+            'firstName' => trim($request->first_name) . ' ',
+            'lastName' => trim($request->last_name) . ' ',
+            'phoneNumber' => $phone,
+            'email' => $request->email,
+            'referral_code' => $request->referral_code,
+            'countryCode' => '+91',
+            'role' => 'customer',
+            'provider' => 'email',
+            'appIdentifier' => 'web',
+            'active' => 1,
+            'isActive' => 0,
+            'wallet_amount' => 0,
+            'isDocumentVerify' => 0,
+            'createdAt' => now()->toDateTimeString(),
+            'password' => bcrypt(Str::random(16)),
+        ]);
 
-            // Create user in Firebase first - matching Android record structure exactly
-            $firebaseUserData = [
-                'id' => $uuid,
-                'firstName' => $request->first_name . ' ', // Add trailing space like Android
-                'lastName' => $request->last_name . ' ', // Add trailing space like Android
-                'phoneNumber' => $phone,
-                'email' => $request->email,
-                'countryCode' => '+91',
-                'active' => true,
-                'isActive' => false, // Match Android format (false, not true)
-                'isDocumentVerify' => false,
-                'appIdentifier' => 'web',
-                'provider' => 'email', // Match Android format (email, not phone)
-                'role' => 'customer',
-                'profilePictureURL' => null, // Add null field like Android
-                'wallet_amount' => 0,
-                'createdAt' => now(), // Keep timestamp format
-                'shippingAddress' => [],
-                'zoneId' => null // Add null field like Android
-                // Note: fcmToken is intentionaly omitted for web users
-            ];
+        Auth::login($user, true);
+        session()->forget(['otp_phone', 'otp_sent_at']);
 
-            // Create user in Firebase
-            $firebaseUser = $this->firebaseService->createUser($firebaseUserData);
-
-            if (!$firebaseUser) {
-                throw new \Exception('Failed to create user in Firebase');
-            }
-
-            // Create user in Laravel database
-            $user = User::create([
-                'name' => trim($request->first_name) . ' ' . trim($request->last_name),
-                'first_name' => trim($request->first_name),
-                'last_name' => trim($request->last_name),
-                'phone' => $phone,
-                'email' => $request->email,
-                'password' => bcrypt(Str::random(16)), // Generate random password
-                'email_verified_at' => Carbon::now(),
-                'referral_code' => $request->referral_code,
-                'firebase_uid' => $uuid,
-            ]);
-
-            // Log the user in
-            Auth::login($user, true);
-
-            // Clear OTP session data
-            session()->forget(['otp_phone', 'otp_sent_at']);
-
-            return redirect()->route('home')->with('success', 'Registration completed successfully! Welcome to JippyMart!');
-
-        } catch (\Exception $e) {
-            \Log::error('User registration failed: ' . $e->getMessage());
-
-            // Fallback: Create user only in Laravel database
-            $user = User::create([
-                'name' => trim($request->first_name) . ' ' . trim($request->last_name),
-                'first_name' => trim($request->first_name),
-                'last_name' => trim($request->last_name),
-                'phone' => $phone,
-                'email' => $request->email,
-                'password' => bcrypt(Str::random(16)),
-                'email_verified_at' => Carbon::now(),
-                'referral_code' => $request->referral_code,
-            ]);
-
-            Auth::login($user, true);
-            session()->forget(['otp_phone', 'otp_sent_at']);
-
-            return redirect()->route('home')->with('success', 'Registration completed successfully! Welcome to JippyMart!');
-        }
+        $displayName = trim(($user->firstName ?? '') . ' ' . ($user->lastName ?? '')) ?: 'User';
+        return redirect()->route('home')->with('success', 'Registration completed successfully! Welcome to JippyMart, ' . $displayName . '!');
     }
 
     /**

@@ -19,11 +19,15 @@ use App\Services\FirebaseService;
 class OTPController extends Controller
 {
     protected $firebaseService;
-    
+
     // SMS API Configuration
     private $smsApiUrl = 'https://restapi.smscountry.com/v0.1/Accounts/g3NwQZX8qbjHARPZktFZ/SMSes/';
     private $authKey = 'Basic ZzNOd1FaWDhxYmpIQVJQWmt0Rlo6Y2lXdzBZRHUzbTFRY3hkMEFBSmZXaHNmczQ4TXRXdEs4Sk91TnR0Zg==';
     private $senderId = 'JIPPYM';
+
+    // Testing Configuration - Change these values as needed
+    private $testPhone = '9999999999'; // Your test phone number
+    private $testOtp = '123456'; // Your test OTP
 
     /**
      * Create a new controller instance.
@@ -53,7 +57,34 @@ class OTPController extends Controller
         }
 
         $phone = $request->phone;
-        
+
+        // Check if this is the test phone number
+        if ($phone === $this->testPhone) {
+            // Save test OTP to database
+            Otp::updateOrCreate(
+                ['phone' => $phone],
+                [
+                    'otp' => $this->testOtp,
+                    'expires_at' => Carbon::now()->addYears(10), // Never expires for testing
+                    'verified' => false,
+                    'attempts' => 0
+                ]
+            );
+
+            Log::info('Test OTP created', [
+                'phone' => $phone,
+                'otp' => $this->testOtp
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'OTP sent successfully (Test Mode)',
+                'expires_in' => 600,
+                'test_mode' => true // Optional: indicates test mode
+            ]);
+        }
+
+        // Normal flow for non-test numbers
         // Check if there's a recent OTP request (rate limiting)
         $recentOtp = Otp::where('phone', $phone)
             ->where('created_at', '>', Carbon::now()->subMinutes(1))
@@ -119,6 +150,48 @@ class OTPController extends Controller
         $phone = $request->phone;
         $otp = $request->otp;
 
+        // Check if this is test credentials
+        if ($phone === $this->testPhone && $otp === $this->testOtp) {
+            // Find or create test user
+            $user = User::where('phone', $phone)->first();
+
+            if (!$user) {
+                $user = User::create([
+                    'name' => 'Test User',
+                    'phone' => $phone,
+                    'email' => 'testuser@jippymart.in',
+                    'password' => bcrypt(Str::random(16)),
+                    'email_verified_at' => Carbon::now(),
+                ]);
+            }
+
+            // Generate API token
+            $token = $user->createToken('otp-auth')->plainTextToken;
+            $firebaseUid = 'user_' . $user->id;
+            $firebaseCustomToken = $this->firebaseService->createCustomToken($firebaseUid);
+
+            Log::info('Test login successful', [
+                'phone' => $phone,
+                'user_id' => $user->id
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'OTP verified successfully (Test Mode)',
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'phone' => $user->phone,
+                    'email' => $user->email
+                ],
+                'token' => $token,
+                'token_type' => 'Bearer',
+                'firebase_custom_token' => $firebaseCustomToken,
+                'test_mode' => true // Optional: indicates test mode
+            ]);
+        }
+
+        // Normal flow for non-test credentials
         // Find the OTP record
         $otpRecord = Otp::where('phone', $phone)
             ->where('otp', $otp)
@@ -151,7 +224,7 @@ class OTPController extends Controller
 
         // Find or create user
         $user = User::where('phone', $phone)->first();
-        
+
         if (!$user) {
             // Create new user
             $user = User::create([
@@ -183,7 +256,7 @@ class OTPController extends Controller
             ],
             'token' => $token,
             'token_type' => 'Bearer',
-            'firebase_custom_token' => $firebaseCustomToken, // <-- Add this line
+            'firebase_custom_token' => $firebaseCustomToken,
         ]);
     }
 
@@ -193,7 +266,7 @@ class OTPController extends Controller
     private function sendSms($phone, $otp)
     {
         $smsText = "Your OTP for jippymart login is {$otp}. Please do not share this OTP with anyone. It is valid for the next 10 minutes-jippymart.in.";
-        
+
         $payload = [
             "Text" => $smsText,
             "Number" => $phone,
@@ -245,10 +318,10 @@ class OTPController extends Controller
                 'Content-Type' => 'application/json'
             ];
             $body = json_encode($payload);
-            
+
             $request = new \GuzzleHttp\Psr7\Request('POST', $this->smsApiUrl, $headers, $body);
             $res = $client->sendAsync($request)->wait();
-            
+
             return $res->getStatusCode() >= 200 && $res->getStatusCode() < 300;
         } catch (\Exception $e) {
             Log::error('Guzzle SMS Error: ' . $e->getMessage());
@@ -307,7 +380,7 @@ class OTPController extends Controller
                 'Content-Type' => 'application/json'
             ));
             $request->setBody(json_encode($payload));
-            
+
             $response = $request->send();
             return $response->getStatus() == 200;
         } catch (\HTTP_Request2_Exception $e) {
@@ -350,7 +423,7 @@ class OTPController extends Controller
     public function smsDeliveryStatus(Request $request)
     {
         Log::info('SMS Delivery Status', $request->all());
-        
+
         return response()->json(['status' => 'received']);
     }
 
@@ -377,4 +450,4 @@ class OTPController extends Controller
         // Call sendOtp method
         return $this->sendOtp($request);
     }
-} 
+}

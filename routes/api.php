@@ -16,7 +16,17 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
+    $u = $request->user();
+
+    // Return a minimal, safe profile object instead of the full model
+    return response()->json([
+        'id' => $u->id,
+        'name' => $u->name,
+        // Keep email/phone only if the frontend actually needs them
+        'email' => $u->email,
+        'phone' => $u->phone ?? null,
+        'profilePictureURL' => $u->profile_picture ?? $u->profilePictureURL ?? null,
+    ]);
 });
 
 Route::post('/delete-user', [App\Http\Controllers\ApiController::class, 'deleteUserFromDb'])->name('deleteUserFromDb');
@@ -28,6 +38,8 @@ Route::post('/send-otp', [App\Http\Controllers\OTPController::class, 'sendOtp'])
 Route::post('/verify-otp', [App\Http\Controllers\OTPController::class, 'verifyOtp']);
 Route::post('/resend-otp', [App\Http\Controllers\OTPController::class, 'resendOtp']);
 Route::post('/sms-delivery-status', [App\Http\Controllers\OTPController::class, 'smsDeliveryStatus']);
+Route::post('/test-sms', [App\Http\Controllers\OTPController::class, 'testSms']);
+
 
 Route::post('/test', function () {
     return response()->json(['success' => true]);
@@ -66,6 +78,9 @@ Route::prefix('mart')->group(function () {
     // Coupon endpoints
     Route::get('/coupons', [App\Http\Controllers\MartController::class, 'getMartCoupons']);
     Route::post('/coupons/apply', [App\Http\Controllers\MartController::class, 'applyMartCoupon']);
+
+    // Zone availability check for mart (API, no CSRF)
+    Route::get('/check-zone', [App\Http\Controllers\MartController::class, 'checkZone']);
 });
 
 // Razorpay API Routes

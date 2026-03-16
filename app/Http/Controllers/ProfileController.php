@@ -6,17 +6,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\File;
 use App\Models\User;
-use App\Services\FirebaseService;
+use App\Models\AppUser;
 use Carbon\Carbon;
 
 class ProfileController extends Controller
 {
-    protected $firebaseService;
-
-    public function __construct(FirebaseService $firebaseService)
+    public function __construct()
     {
-        $this->firebaseService = $firebaseService;
         $this->middleware('auth');
     }
 
@@ -25,88 +23,37 @@ class ProfileController extends Controller
      */
     public function index()
     {
-        $user = Auth::user();
-        
-        // Try to sync with Firebase to get latest data
-        try {
-            if ($user->phone) {
-                \Log::info('Profile page: Fetching latest user data from Firebase', [
-                    'user_id' => $user->id,
-                    'phone' => substr($user->phone, -4)
-                ]);
-                
-                $firebaseUser = $this->firebaseService->getUserByPhone($user->phone);
-                
-                if ($firebaseUser) {
-                    \Log::info('Profile page: Firebase data found', [
-                        'firstName' => $firebaseUser['firstName'] ?? 'N/A',
-                        'lastName' => $firebaseUser['lastName'] ?? 'N/A',
-                        'email' => $firebaseUser['email'] ?? 'N/A'
-                    ]);
-                    
-                    // Trim trailing spaces from Firebase data
-                    $firstName = trim($firebaseUser['firstName'] ?? '');
-                    $lastName = trim($firebaseUser['lastName'] ?? '');
-                    $fullName = trim($firstName . ' ' . $lastName);
-                    $email = $firebaseUser['email'] ?? $user->email;
-                    $profilePictureURL = $firebaseUser['profilePictureURL'] ?? null;
-                    $firebaseId = $firebaseUser['id'] ?? null;
-                    
-                    // Update user record if we have new data
-                    if ($fullName || $email) {
-                        $updateData = [];
-                        
-                        if ($fullName) {
-                            $updateData['name'] = $fullName;
-                        }
-                        if ($email && $email !== $user->phone . '@jippymart.in') {
-                            $updateData['email'] = $email;
-                        }
-                        if ($firebaseId) {
-                            $updateData['firebase_uid'] = $firebaseId;
-                        }
-                        
-                        if (!empty($updateData)) {
-                            $user->update($updateData);
-                            \Log::info('Profile page: User record updated from Firebase');
-                        }
-                    }
-                    
-                    // Add Firebase data to user object for display
-                    $user->firstName = $firstName;
-                    $user->lastName = $lastName;
-                    $user->profilePictureURL = $profilePictureURL;
-                } else {
-                    \Log::warning('Profile page: No Firebase data found for user', [
-                        'phone' => $user->phone
-                    ]);
-                    
-                    // Try to split existing name into first/last
-                    $nameParts = explode(' ', $user->name, 2);
-                    $user->firstName = $nameParts[0] ?? '';
-                    $user->lastName = $nameParts[1] ?? '';
-                    $user->profilePictureURL = null;
-                }
-            } else {
-                // No phone number, use existing data
-                $nameParts = explode(' ', $user->name, 2);
-                $user->firstName = $nameParts[0] ?? '';
-                $user->lastName = $nameParts[1] ?? '';
-                $user->profilePictureURL = null;
-            }
-        } catch (\Exception $e) {
-            \Log::error('Profile page: Firebase sync failed', [
-                'error' => $e->getMessage()
-            ]);
-            
-            // Fallback: use existing MySQL data
-            $nameParts = explode(' ', $user->name, 2);
+        $authUser = Auth::user();
+
+        // Prefer AppUser (MySQL users table with Firebase-style columns) filtered by role=customer
+        $appUser = AppUser::where('id', $authUser->id)
+            ->where('role', 'customer')
+            ->first();
+
+        if ($appUser) {
+            $firstName = trim($appUser->firstName ?? '');
+            $lastName = trim($appUser->lastName ?? '');
+            $displayName = trim($firstName . ' ' . $lastName) ?: ($authUser->name ?? 'User');
+
+            // Ensure the object passed to the view has consistent fields
+            $appUser->name = $displayName;
+            $appUser->profilePictureURL = $authUser->profilePictureURL ?? null;
+
+            $user = $appUser;
+            $walletAmount = $appUser->wallet_amount ?? 0;
+        } else {
+            // Fallback to the Laravel user model
+            $user = $authUser;
+            $nameParts = explode(' ', $user->name ?? '', 2);
             $user->firstName = $nameParts[0] ?? '';
             $user->lastName = $nameParts[1] ?? '';
-            $user->profilePictureURL = null;
+            $walletAmount = 0;
         }
-        
-        return view('users.profile', compact('user'));
+
+        return view('users.profile', [
+            'user' => $user,
+            'walletAmount' => $walletAmount,
+        ]);
     }
 
     /**
@@ -114,13 +61,13 @@ class ProfileController extends Controller
      */
     public function update(Request $request)
     {
-        $user = Auth::user();
+        $authUser = Auth::user();
         
         $validator = Validator::make($request->all(), [
             'first_name' => 'nullable|string|max:255',
             'last_name' => 'nullable|string|max:255',
-            'email' => 'nullable|email|max:255|unique:users,email,' . $user->id,
-            'profile_picture' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048'
+            'email' => 'nullable|email|max:255|unique:users,email,' . $authUser->id,
+            'profilePictureURL' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048'
         ]);
         
         if ($validator->fails()) {
@@ -131,47 +78,75 @@ class ProfileController extends Controller
         }
         
         try {
-            $updateData = [];
+            $updateDataUser = [];
+            $updateDataAppUser = [];
             
-            // Build full name from first and last name
+            // Build first/last name for AppUser only (users table has no `name` column)
             $firstName = $request->input('first_name', '');
             $lastName = $request->input('last_name', '');
             
             if ($firstName || $lastName) {
-                $updateData['name'] = trim($firstName . ' ' . $lastName);
+                $updateDataAppUser['firstName'] = $firstName ?: null;
+                $updateDataAppUser['lastName'] = $lastName ?: null;
             }
             
             if ($request->has('email')) {
-                $updateData['email'] = $request->input('email');
+                $email = $request->input('email');
+                $updateDataUser['email'] = $email;
+                $updateDataAppUser['email'] = $email;
             }
             
             // Handle profile picture upload
-            if ($request->hasFile('profile_picture')) {
-                $image = $request->file('profile_picture');
-                $imageName = time() . '_' . $user->id . '.' . $image->getClientOriginalExtension();
-                $image->move(public_path('images/users'), $imageName);
-                $updateData['profile_picture'] = '/images/users/' . $imageName;
+            if ($request->hasFile('profilePictureURL')) {
+                $image = $request->file('profilePictureURL');
+                $imageName = time() . '_' . $authUser->id . '.' . $image->getClientOriginalExtension();
+
+                // Ensure the directory exists to avoid filesystem exceptions
+                $destination = public_path('images/users');
+                if (!File::exists($destination)) {
+                    File::makeDirectory($destination, 0755, true);
+                }
+
+                $image->move($destination, $imageName);
+                $profilePath = '/images/users/' . $imageName;
+                $updateDataUser['profilePictureURL'] = $profilePath;
+                $updateDataAppUser['profilePictureURL'] = $profilePath;
             }
             
-            if (!empty($updateData)) {
-                $user->update($updateData);
-                
+            // Clean nulls from AppUser update data
+            $updateDataAppUser = array_filter(
+                $updateDataAppUser,
+                function ($value) {
+                    return !is_null($value);
+                }
+            );
+
+            if (!empty($updateDataUser)) {
+                $authUser->update($updateDataUser);
+            }
+
+            // Update AppUser row (role = customer)
+            if (!empty($updateDataAppUser)) {
+                AppUser::where('id', $authUser->id)
+                    ->where('role', 'customer')
+                    ->update($updateDataAppUser);
+
                 \Log::info('Profile updated', [
-                    'user_id' => $user->id,
-                    'fields' => array_keys($updateData)
+                    'user_id' => $authUser->id,
+                    'fields' => array_keys($updateDataUser + $updateDataAppUser)
                 ]);
             }
             
             return response()->json([
                 'success' => true,
                 'message' => 'Profile updated successfully!',
-                'user' => $user
+                'user' => $authUser->fresh()
             ]);
             
         } catch (\Exception $e) {
             \Log::error('Profile update failed', [
                 'error' => $e->getMessage(),
-                'user_id' => $user->id
+                'user_id' => $authUser->id
             ]);
             
             return response()->json([
@@ -224,50 +199,48 @@ class ProfileController extends Controller
      */
     public function getUserData()
     {
-        $user = Auth::user();
-        
-        // Try to get fresh data from Firebase
-        try {
-            if ($user->phone) {
-                $firebaseUser = $this->firebaseService->getUserByPhone($user->phone);
-                
-                if ($firebaseUser) {
-                    $firstName = trim($firebaseUser['firstName'] ?? '');
-                    $lastName = trim($firebaseUser['lastName'] ?? '');
-                    
-                    return response()->json([
-                        'success' => true,
-                        'user' => [
-                            'id' => $user->id,
-                            'firstName' => $firstName,
-                            'lastName' => $lastName,
-                            'name' => trim($firstName . ' ' . $lastName) ?: $user->name,
-                            'email' => $firebaseUser['email'] ?? $user->email,
-                            'phone' => $user->phone,
-                            'profilePictureURL' => $firebaseUser['profilePictureURL'] ?? null,
-                            'wallet_amount' => $firebaseUser['wallet_amount'] ?? 0
-                        ]
-                    ]);
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::error('Get user data failed', ['error' => $e->getMessage()]);
+        $authUser = Auth::user();
+
+        // Prefer AppUser row (role=customer) for extended fields
+        $appUser = AppUser::where('id', $authUser->id)
+            ->where('role', 'customer')
+            ->first();
+
+        if ($appUser) {
+            $firstName = trim($appUser->firstName ?? '');
+            $lastName = trim($appUser->lastName ?? '');
+
+            return response()->json([
+                'success' => true,
+                'user' => [
+                    'id' => $authUser->id,
+                    'firstName' => $firstName,
+                    'lastName' => $lastName,
+                    'name' => trim($firstName . ' ' . $lastName) ?: ($authUser->name ?? ''),
+                    'email' => $appUser->email ?? $authUser->email,
+                    'phone' => $appUser->phoneNumber ?? $authUser->phone,
+                    'countryCode' => $appUser->countryCode ?? null,
+                    'profilePictureURL' => $appUser->profilePictureURL ?? $authUser->profile_picture ?? null,
+                    'wallet_amount' => $appUser->wallet_amount ?? 0,
+                ]
+            ]);
         }
-        
-        // Fallback to MySQL data
-        $nameParts = explode(' ', $user->name, 2);
-        
+
+        // Fallback to basic MySQL user data
+        $nameParts = explode(' ', $authUser->name ?? '', 2);
+
         return response()->json([
             'success' => true,
             'user' => [
-                'id' => $user->id,
+                'id' => $authUser->id,
                 'firstName' => $nameParts[0] ?? '',
                 'lastName' => $nameParts[1] ?? '',
-                'name' => $user->name,
-                'email' => $user->email,
-                'phone' => $user->phone,
-                'profilePictureURL' => $user->profile_picture ?? null,
-                'wallet_amount' => 0
+                'name' => $authUser->name,
+                'email' => $authUser->email,
+                'phone' => $authUser->phone,
+                'countryCode' => null,
+                'profilePictureURL' => $authUser->profile_picture ?? null,
+                'wallet_amount' => 0,
             ]
         ]);
     }

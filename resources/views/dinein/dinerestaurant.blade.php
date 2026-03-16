@@ -232,7 +232,7 @@
                 <div class="form-group row">
 
                     <span  style ="display:none;"  id="special_discount"></span><span id="special_discount_lbl"></span><span style ="display:none;" id="discount_type"></span>
-                
+
                 </div>
 
 
@@ -1130,12 +1130,12 @@
             userDetailsRef.get()
                 .then((querySnapshot) => {
                     if (!querySnapshot.empty) {
-            
+
                         const userDetails = querySnapshot.docs[0].data();
                         $("#user_fname").text(userDetails.firstName);
                         $("#user_lname").text(userDetails.lastName);
                         $("#user_name").text(userDetails.firstName + ' ' + userDetails.lastName);
-                        $("#user_email").text(userDetails.email); 
+                        $("#user_email").text(userDetails.email);
                         $("#user_phone").text(userDetails.phoneNumber);
                         if (userDetails.profilePictureURL) {
                             $("#user_image").attr("src", userDetails.profilePictureURL); // Set image source
@@ -1188,7 +1188,7 @@
       return `${year}-${month}-${day}`;
     }
 
-  
+
 
      window.onload = function() {
 
@@ -1226,7 +1226,7 @@
                     populateTimeSlots(res_opentime, res_closetime);
                 }
 
-                
+
             }
         });
 
@@ -1241,16 +1241,16 @@
                 const dayOfWeek = getDayOfDate(selectedDate);
                 dayOfWeekDisplay.textContent = dayOfWeek;
                 $("#dayofweek").text(dayOfWeek);
-                getTimeSlotDiscount(dayOfWeek);  
+                getTimeSlotDiscount(dayOfWeek);
             });
 
             timeSelect.addEventListener('input', function() {
                 var dayOfWeek = document.getElementById('dayofweek').innerText;
                 getTimeSlotDiscount(dayOfWeek);
             });
-            
 
-          
+
+
 
         getUserDetailsById(user_uuid);
 
@@ -1258,7 +1258,7 @@
 
             vendorDetailsRef.get().then(async function (vendorSnapshots) {
 
-                
+
 
                 if(!vendorSnapshots.empty){
 
@@ -1274,32 +1274,32 @@
                         if(specialOfferVendor.length > 0){
                             let discountApplied = false;
                             for(i=0; i< specialOfferVendor.length; i++){
-                            
+
                                 if(specialOfferVendor[i]['day'] == dayOfWeek){
-                                   
+
                                     if(specialOfferVendor[i]['timeslot'].length > 0){
-                                    
+
                                         for(j=0; j< specialOfferVendor[i]['timeslot'].length; j++){
-                                           
+
                                             var selected_slot = $("#time").val();
-                                           
+
                                             if(selected_slot >= specialOfferVendor[i]['timeslot'][j]['from'] && selected_slot <= specialOfferVendor[i]['timeslot'][j]['to']){
-                                               
+
                                                 if(specialOfferVendor[i]['timeslot'][j]['discount_type'] === 'dinein'){
                                                     var type_sign = '';
                                                     if(specialOfferVendor[i]['timeslot'][j]['type'] === 'percentage'){
 
-                                                        specialOfferDiscount += parseFloat(specialOfferVendor[i]['timeslot'][j]['discount']);                                                      
+                                                        specialOfferDiscount += parseFloat(specialOfferVendor[i]['timeslot'][j]['discount']);
                                                         type_sign = "%";
                                                         $("#discount_type").text("percentage");
 
                                                     }else{
 
-                                                        specialOfferDiscount += parseFloat(specialOfferVendor[i]['timeslot'][j]['discount']);   
+                                                        specialOfferDiscount += parseFloat(specialOfferVendor[i]['timeslot'][j]['discount']);
                                                         type_sign = currentCurrency;
                                                         $("#discount_type").text("amount");
                                                     }
-                                                   
+
                                                     discountApplied = true;
                                                 }
                                             }
@@ -1308,13 +1308,13 @@
                                     if (discountApplied) {
                                         if ($("#special_discount").length) {
                                             $("#special_discount_lbl").text(specialOfferDiscount + type_sign); // Display the discount with the correct type (currency or %)
-                                            $("#special_discount").text(specialOfferDiscount); 
+                                            $("#special_discount").text(specialOfferDiscount);
                                         }
                                     }
                                     else
                                     {
                                          $("#special_discount_lbl").text(''); // Clear the discount text if no match
-                                         $("#special_discount").text(""); 
+                                         $("#special_discount").text("");
                                          $("#discount_type").text("");
                                     }
                                 }
@@ -1382,10 +1382,10 @@
             const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
             return daysOfWeek[date.getDay()]; // Get day of the week (0-6)
         }
-        
-    } 
 
-   
+    }
+
+
 
     async function getVendorDetails() {
 
@@ -2733,7 +2733,9 @@
 
 
 
-            var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+            // var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+            var view_vendor_details = "/restaurant/" + val.zone_slug + "/" + val.restaurant_slug
+
 
 
 
@@ -3184,14 +3186,14 @@
         if(totalGuest==""){
             $("#field_error1").css('display','block');
             $("#field_error1").html("");
-            jQuery("#field_error1").html("Please select people."); 
+            jQuery("#field_error1").html("Please select people.");
         }
         else if(time==""){
             $("#field_error1").css('display','block');
             $("#field_error1").html("");
-            jQuery("#field_error1").html("Please select time."); 
+            jQuery("#field_error1").html("Please select time.");
         }
-       
+
         else{
             database.collection('booked_table').doc(id).set({
 
@@ -3266,11 +3268,11 @@
                 }).fail(function (xhr, textStatus, errorThrown) {
 
                 });
-           
+
         }
-   
+
     })
-      
+
 
 
 

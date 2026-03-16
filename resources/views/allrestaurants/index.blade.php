@@ -84,33 +84,26 @@
 </div>
 @include('layouts.footer')
 @include('layouts.nav')
-<script src="https://unpkg.com/geofirestore/dist/geofirestore.js"></script>
-<script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
 <script src="{{ asset('js/restaurant-status.js') }}"></script>
 <script type="text/javascript">
-    var firestore=firebase.firestore();
-    var geoFirestore=new GeoFirestore(firestore);
-    var placeholderImage='';
-    var placeholder=database.collection('settings').doc('placeHolderImage');
-    placeholder.get().then(async function(snapshotsimage) {
-        var placeholderImageData=snapshotsimage.data();
-        placeholderImage=placeholderImageData.image;
-    })
-    var end=null;
-    var endarray=[];
-    var start=null;
-    var vendorsref=database.collection('vendors');
-    var currentDate=new Date();
-    var expiresVendor=database.collection('vendors').where("subscriptionExpiryDate","<",currentDate);
-    var RestaurantNearBy='';
-    var DriverNearByRef=database.collection('settings').doc('RestaurantNearBy');
-    var pagesize=20;
-    var nearestRestauantRefnew='';
-    var append_list='';
-    var placeholderImageRef=database.collection('settings').doc('placeHolderImage');
-    var placeholderImageSrc='';
-    var all_stores=document.getElementById('all_stores');
-    all_stores.innerHTML='';
+    // All Restaurants: MySQL-backed (replaces Firebase)
+    var INITIAL = @json($initialData ?? []);
+    var placeholderImage = (INITIAL.placeHolderImage && INITIAL.placeHolderImage.image) ? INITIAL.placeHolderImage.image : '{{ asset("img/placeholder.png") }}';
+    var placeholderImageSrc = INITIAL.placeHolderImageSrc || placeholderImage;
+    var RestaurantNearBy = (INITIAL.RestaurantNearBy && INITIAL.RestaurantNearBy.radios != null) ? parseInt(INITIAL.RestaurantNearBy.radios, 10) : '';
+    var radiusUnit = (INITIAL.RestaurantNearBy && INITIAL.RestaurantNearBy.distanceType) ? INITIAL.RestaurantNearBy.distanceType : 'km';
+    var isSelfDeliveryGlobally = (INITIAL.globalSettings && INITIAL.globalSettings.isSelfDelivery) ? true : false;
+    var API_VENDORS_URL = INITIAL.apiVendorsUrl || '{{ route("all-restaurants.vendors") }}';
+    var HOME_API_BASE = INITIAL.homeApiBase || '{{ url("home-api") }}';
+
+    var end = null;
+    var endarray = [];
+    var start = null;
+    var currentDate = new Date();
+    var pagesize = 20;
+    var append_list = '';
+    var all_stores = document.getElementById('all_stores');
+    all_stores.innerHTML = '';
     var inValidVendors = new Set();
 
     // Show loading indicators
@@ -132,31 +125,14 @@
     function updateContextMessage(message) {
         $('#context-message').text(message);
     }
-    var isSelfDeliveryGlobally = false;
-    var refGlobal = database.collection('settings').doc("globalSettings");
 
     // Pagination variables
     var currentPage = 1;
     var totalPages = 1;
     var totalRestaurants = 0;
-    var allVendorsData = []; // Store all vendors data
-    var filteredVendorsData = []; // Store filtered vendors data
-    var paginationEnabled = true; // Toggle for pagination vs load more
-
-    refGlobal.get().then(async function(
-        settingSnapshots) {
-        if (settingSnapshots.data()) {
-            var settingData = settingSnapshots.data();
-            if (settingData.isSelfDelivery) {
-                isSelfDeliveryGlobally = true;
-            }
-        }
-    })
-    placeholderImageRef.get().then(async function(placeholderImageSnapshots) {
-        var placeHolderImageData=placeholderImageSnapshots.data();
-        placeholderImageSrc=placeHolderImageData.image;
-    })
-    var radiusUnit = 'km';
+    var allVendorsData = [];
+    var filteredVendorsData = [];
+    var paginationEnabled = true;
 
     // Initialize randomized ratings object if it doesn't exist
     if (typeof window.randomizedRatings === 'undefined') {
@@ -169,100 +145,69 @@
 
     callRestaurant();
     async function callRestaurant() {
-        if(address_lat==''||address_lng==''||address_lng==NaN||address_lat==NaN||address_lat==null||address_lng==null) {
+        if (typeof address_lat === 'undefined' || typeof address_lng === 'undefined' || address_lat === '' || address_lng === '' || address_lng === NaN || address_lat === NaN || address_lat == null || address_lng == null) {
             updateContextMessage('Location not detected. Please check your location settings.');
             hideLoading();
             return false;
         }
+        if (typeof user_zone_id === 'undefined' || !user_zone_id) {
+            updateContextMessage('Delivery zone not set. Please set your location.');
+            hideLoading();
+            return false;
+        }
 
-        updateContextMessage('Getting restaurant search radius...');
-        DriverNearByRef.get().then(async function(DriverNearByRefSnapshots) {
-            var DriverNearByRefData=DriverNearByRefSnapshots.data();
-            RestaurantNearBy=parseInt(DriverNearByRefData.radios);
-            address_lat=parseFloat(address_lat);
-            address_lng=parseFloat(address_lng);
-            radiusUnit=DriverNearByRefData.distanceType;
+        address_lat = parseFloat(address_lat);
+        address_lng = parseFloat(address_lng);
+        var radiusKm = RestaurantNearBy;
+        if (radiusUnit === 'miles' && radiusKm) {
+            radiusKm = parseFloat(radiusKm) * 1.60934;
+        }
 
-            if (radiusUnit == 'miles') {
-                RestaurantNearBy = parseInt(RestaurantNearBy * 1.60934)
-            }
-            getNearestRestaurants();
-        })
-    }
-    async function getNearestRestaurants() {
         updateContextMessage('Checking restaurant availability...');
-
-        // Retrieve all invalid vendors
-        await checkVendors().then(expiredStores => {
-           inValidVendors=expiredStores;
-        });
+        try {
+            var expired = await (typeof checkVendors === 'function' ? checkVendors() : Promise.resolve([]));
+            inValidVendors = (expired && expired instanceof Set) ? expired : new Set(Array.isArray(expired) ? expired : []);
+        } catch (e) {
+            inValidVendors = new Set();
+        }
 
         updateContextMessage('Searching for restaurants in your area...');
+        var url = API_VENDORS_URL + '?zone_id=' + encodeURIComponent(user_zone_id) + '&lat=' + address_lat + '&lng=' + address_lng;
+        if (radiusKm) url += '&radius_km=' + radiusKm;
+        url += '&dinein=' + (<?php echo (isset($_GET['dinein']) && $_GET['dinein'] == 1) ? '1' : '0'; ?>);
 
-        if(RestaurantNearBy) {
-            nearestRestauantRefnew=geoFirestore.collection('vendors').near({
-                center: new firebase.firestore.GeoPoint(address_lat,address_lng),
-                radius: RestaurantNearBy
-            }).where('zoneId','==',user_zone_id);
-        } else {
-            nearestRestauantRefnew=geoFirestore.collection('vendors').where('zoneId','==',user_zone_id);
-        }
-        <?php if (isset($_GET['dinein']) && @$_GET['dinein'] == 1) { ?>
-        nearestRestauantRefnew=nearestRestauantRefnew.where('enabledDiveInFuture','==',true).get();
-        <?php } else { ?>
-        nearestRestauantRefnew=nearestRestauantRefnew.get();
-        <?php } ?>
-        nearestRestauantRefnew.then(async function(nearestRestauantSnapshot) {
+        try {
+            var r = await fetch(url);
+            var list = r.ok ? await r.json() : [];
             updateContextMessage('Processing restaurant data...');
 
-            if(nearestRestauantSnapshot.docs.length>0) {
-                // Store the data globally for pagination
-                window.vendorsData = nearestRestauantSnapshot;
+            var vendors = [];
+            (list || []).forEach(function(d) {
+                if (!inValidVendors.has(d.id)) vendors.push(d);
+            });
 
-                // Process all vendors data
-                let vendors = [];
-                nearestRestauantSnapshot.docs.forEach((listval) => {
-                    var datas = listval.data();
-                    datas.id = listval.id;
-                    if (!inValidVendors.has(listval.id)) {
-                        vendors.push(datas);
-                    }
-                });
-
-                updateContextMessage(`Found ${vendors.length} restaurants. Loading...`);
-
-                // Initialize pagination with all vendors
+            if (vendors.length > 0) {
+                updateContextMessage('Found ' + vendors.length + ' restaurants. Loading...');
                 filteredVendorsData = vendors;
                 totalRestaurants = vendors.length;
                 totalPages = Math.ceil(totalRestaurants / pagesize);
                 currentPage = 1;
-
-                // Initialize pagination system
                 initializePagination();
-
-                // Display first page
                 displayCurrentPage();
-
-                // Add interactive functionality to restaurant cards
                 addRestaurantCardInteractivity();
-
-                // Hide loading and show results
                 hideLoading();
-
-                start=nearestRestauantSnapshot.docs[nearestRestauantSnapshot.docs.length-1];
-                endarray.push(nearestRestauantSnapshot.docs[0]);
             } else {
                 updateContextMessage('No restaurants found in your area.');
-                all_stores.innerHTML="<div class='text-center py-5'><h5 class='font-weight-bold text-muted'>{{trans('lang.no_results')}}</h5><p class='text-muted'>Try expanding your search radius or check back later.</p></div>";
+                all_stores.innerHTML = "<div class='text-center py-5'><h5 class='font-weight-bold text-muted'>{{ trans('lang.no_results') }}</h5><p class='text-muted'>Try expanding your search radius or check back later.</p></div>";
                 hideLoading();
             }
-            jQuery("#data-table_processing").hide();
-        }).catch(function(error) {
+        } catch (error) {
             console.error('Error loading restaurants:', error);
             updateContextMessage('Error loading restaurants. Please try again.');
-            all_stores.innerHTML="<div class='text-center py-5'><h5 class='font-weight-bold text-danger'>Error Loading Restaurants</h5><p class='text-muted'>Please refresh the page or try again later.</p></div>";
+            all_stores.innerHTML = "<div class='text-center py-5'><h5 class='font-weight-bold text-danger'>Error Loading Restaurants</h5><p class='text-muted'>Please refresh the page or try again later.</p></div>";
             hideLoading();
-        })
+        }
+        jQuery("#data-table_processing").hide();
     }
     sortArrayOfObjects=(arr,key) => {
         return arr.sort((a,b) => {
@@ -682,8 +627,10 @@
                     <?php if (isset($_GET['dinein']) && @$_GET['dinein'] == 1) { ?>
                     var view_vendor_details="{{ route('dyiningrestaurant', ':id')}}";
                     <?php } else { ?>
-                    var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
-                    <?php } ?>
+                    // var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+                   var view_vendor_details = "/restaurant/" + val.zone_slug + "/" + val.restaurant_slug;
+
+                   <?php } ?>
                     view_vendor_details=view_vendor_details.replace(':id','id='+vendor_id_single);
                     count++;
                     html=html+'<div class="col-md-3 pb-3"><div class="list-card bg-white h-100 rounded overflow-hidden position-relative shadow-sm"><div class="list-card-image">';
@@ -707,64 +654,22 @@
         return html;
     }
     async function moreload() {
-        if(start!=undefined||start!=null) {
-            jQuery("#data-table_processing").hide();
-            listener=nearestRestauantRefnew.startAfter(start).limit(pagesize).get();
-            listener.then(async (snapshots) => {
-                html='';
-                html=await buildHTMLNearestRestaurant(snapshots);
-                jQuery("#data-table_processing").hide();
-                if(html!='') {
-                    all_stores.innerHTML+=html;
-                    start=snapshots.docs[snapshots.docs.length-1];
-                    if(endarray.indexOf(snapshots.docs[0])!=-1) {
-                        endarray.splice(endarray.indexOf(snapshots.docs[0]),1);
-                    }
-                    endarray.push(snapshots.docs[0]);
-                    if(snapshots.docs.length<pagesize) {
-                        jQuery("#loadmore").hide();
-                    } else {
-                        jQuery("#loadmore").show();
-                    }
-                }
-            });
-        }
+        if (currentPage < totalPages) goToPage(currentPage + 1);
     }
     async function prev() {
-        if(endarray.length==1) {
-            return false;
-        }
-        end=endarray[endarray.length-2];
-        if(end!=undefined||end!=null) {
-            jQuery("#data-table_processing").show();
-            listener=ref.startAt(end).limit(pagesize).get();
-            listener.then(async (snapshots) => {
-                html='';
-                html=await buildHTML(snapshots);
-                jQuery("#data-table_processing").hide();
-                if(html!='') {
-                    append_list.innerHTML=html;
-                    start=snapshots.docs[snapshots.docs.length-1];
-                    endarray.splice(endarray.indexOf(endarray[endarray.length-1]),1);
-                    if(snapshots.docs.length<pagesize) {
-                        jQuery("#users_table_previous_btn").hide();
-                    }
-                }
-            });
-        }
+        if (currentPage > 1) goToPage(currentPage - 1);
     }
-     function checkSelfDeliveryForVendor(vendorId){
-        setTimeout(function() {
-        database.collection('vendors').doc(vendorId).get().then(async function(snapshots){
-            if(snapshots.exists){
-                var data=snapshots.data();
-                if(data.hasOwnProperty('isSelfDelivery') && data.isSelfDelivery!=null && data.isSelfDelivery!=''){
-                    if(data.isSelfDelivery && isSelfDeliveryGlobally){
-                        $('.free-delivery-'+vendorId).html('<span><img src="{{asset('img/free_delivery.png')}}" width="100px" > {{trans("lang.free_delivery")}}</span>');
+    function checkSelfDeliveryForVendor(vendorId) {
+        setTimeout(async function() {
+            try {
+                var r = await fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(vendorId));
+                if (r.ok) {
+                    var data = await r.json();
+                    if (data.isSelfDelivery && isSelfDeliveryGlobally) {
+                        $('.free-delivery-' + vendorId).html('<span><img src="{{ asset('img/free_delivery.png') }}" width="100px"> {{ trans("lang.free_delivery") }}</span>');
                     }
                 }
-            }
-        })
+            } catch (e) {}
         }, 3000);
     }
 </script>

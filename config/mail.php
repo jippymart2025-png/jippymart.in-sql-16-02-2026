@@ -98,6 +98,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Contact Form "To" Address
+    |--------------------------------------------------------------------------
+    | Recipient for contact form submissions. Falls back to MAIL_FROM_ADDRESS
+    | so the email always has a valid To header.
+    */
+    'contact_to' => env('MAIL_TO_ADDRESS') ?: env('MAIL_FROM_ADDRESS', 'hello@example.com'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Markdown Mail Settings
     |--------------------------------------------------------------------------
     |

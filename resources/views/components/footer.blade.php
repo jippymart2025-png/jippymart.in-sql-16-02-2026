@@ -4,24 +4,24 @@
         <!-- Logo + Social -->
         <div class="space-y-6">
             <h2 class="text-3xl font-extrabold bg-gradient-to-r from-[#007F73] to-[#005f56] bg-clip-text text-transparent">Mart</h2>
-
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
             <!-- Social icons -->
             <div class="flex space-x-4 text-gray-500">
-                <a href="#" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
+                <a href="https://www.instagram.com/jippymart_fooddelivery/" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
                     <i class="fab fa-instagram text-lg hover:text-[#007F73]"></i>
                 </a>
-                <a href="#" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
+                <a href="https://x.com/JippyMart" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
                     <i class="fab fa-twitter text-lg hover:text-[#007F73]"></i>
                 </a>
-                <a href="#" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
+                <a href="https://www.facebook.com/profile.php?id=61564613597092" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
                     <i class="fab fa-facebook text-lg hover:text-[#007F73]"></i>
                 </a>
-                <a href="#" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
-                    <i class="fab fa-linkedin text-lg hover:text-[#007F73]"></i>
+                <a href="https://www.youtube.com/@jippymart" class="p-2 rounded-full border border-gray-200 hover:border-[#007F73] hover:bg-[#E8F8DB] transition">
+                    <i class="fab fa-youtube text-lg hover:text-[#007F73]"></i>
                 </a>
             </div>
 
-            <p class="text-xs text-gray-400">© 2025 Mart Marketplace Private Limited. All rights reserved.</p>
+            <p class="text-xs text-gray-400">© 2026 Mart Marketplace Private Limited. All rights reserved.</p>
         </div>
 
         <!-- Links column 1 -->
@@ -49,10 +49,10 @@
         <!-- Download App -->
         <div class="space-y-5 text-center md:text-left">
             <h3 class="text-gray-900 font-semibold text-base">Download App</h3>
-            <a href="#" class="flex items-center justify-center md:justify-start w-full border rounded-lg px-4 py-3 shadow-sm hover:shadow-md hover:bg-gray-50 transition">
+            <a href="https://play.google.com/store/apps/details?id=com.jippymart.customer" class="flex items-center justify-center md:justify-start w-full border rounded-lg px-4 py-3 shadow-sm hover:shadow-md hover:bg-gray-50 transition">
                 <img src="https://upload.wikimedia.org/wikipedia/commons/7/78/Google_Play_Store_badge_EN.svg" alt="Play Store" class="h-12">
             </a>
-            <a href="#" class="flex items-center justify-center md:justify-start w-full border rounded-lg px-4 py-3 shadow-sm hover:shadow-md hover:bg-gray-50 transition">
+            <a href="https://apps.apple.com/in/app/jippy-mart/id6755069616" class="flex items-center justify-center md:justify-start w-full border rounded-lg px-4 py-3 shadow-sm hover:shadow-md hover:bg-gray-50 transition">
                 <img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="App Store" class="h-12">
             </a>
         </div>

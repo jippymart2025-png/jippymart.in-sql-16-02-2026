@@ -133,7 +133,7 @@
                                             <span id="products-pagination-info">Showing 0 of 0 products</span>
                                         </div>
                                         <div class="pagination-controls">
-                                            <button type="button" id="products-prev-page" class="btn btn-outline-dark btn-sm" disabled>
+                                            <button type="button" id="products-prev-page" class="btn btn-outline-primary btn-sm" disabled>
                                                 <i class="feather-chevron-left"></i> Previous
                                             </button>
                                             <span class="mx-3">
@@ -697,42 +697,20 @@
 @include('layouts.footer')
 @include('layouts.nav')
 <script type="text/javascript">
+    // Search page: MySQL-backed (replaces Firebase)
+    var HOME_API_BASE = '{{ url("home-api") }}';
+    var FOOTER_API_BASE = '{{ url("footer-api") }}';
+    var SEARCH_INITIAL = @json($searchInitialData ?? []);
     jQuery("#data-table_processing").show();
-    var currentCurrency = '';
-    var currencyAtRight = false;
-    var placeholderImage = '';
-    var placeholder = database.collection('settings').doc('placeHolderImage');
-    placeholder.get().then(async function(snapshotsimage) {
-        var placeholderImageData = snapshotsimage.data();
-        placeholderImage = placeholderImageData.image;
-    })
+    var currentCurrency = (SEARCH_INITIAL.currency && SEARCH_INITIAL.currency.symbol) ? SEARCH_INITIAL.currency.symbol : '';
+    var currencyAtRight = (SEARCH_INITIAL.currency && SEARCH_INITIAL.currency.symbolAtRight) ? SEARCH_INITIAL.currency.symbolAtRight : false;
+    var placeholderImage = (SEARCH_INITIAL.placeHolderImage && SEARCH_INITIAL.placeHolderImage.image) ? SEARCH_INITIAL.placeHolderImage.image : '{{ asset("img/placeholder.png") }}';
     var currentDate = new Date();
     var inValidVendors = new Set();
-    var decimal_degits = 0;
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
-    refCurrency.get().then(async function(snapshots) {
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        if (currencyData.decimal_degits) {
-            decimal_degits = currencyData.decimal_degits;
-        }
-    });
-    var isSelfDeliveryGlobally = false;
-    var refGlobal = database.collection('settings').doc("globalSettings");
-    refGlobal.get().then(async function(
-        settingSnapshots) {
-        if (settingSnapshots.data()) {
-            var settingData = settingSnapshots.data();
-            if (settingData.isSelfDelivery) {
-                isSelfDeliveryGlobally = true;
-            }
-        }
-    })
+    var decimal_degits = (SEARCH_INITIAL.currency && SEARCH_INITIAL.currency.decimal_degits != null) ? SEARCH_INITIAL.currency.decimal_degits : 0;
+    var isSelfDeliveryGlobally = (SEARCH_INITIAL.globalSettings && SEARCH_INITIAL.globalSettings.isSelfDelivery) ? true : false;
     var productdata = [];
     var vendordata = [];
-    var productsref = database.collection('vendor_products').where('publish', '==', true);
-    var vendorsref = database.collection('vendors');
     var append_list = document.getElementById('append_list1');
     var append_list2 = document.getElementById('append_list2');
     var priceData = {};
@@ -933,81 +911,51 @@
     }
 
     async function getProductList() {
-        var vendorIds = [];
-        var vendorsSnapshots = await database.collection('vendors').where('zoneId', '==', user_zone_id).get();
-        if (vendorsSnapshots.docs.length > 0) {
-            vendorsSnapshots.docs.forEach((listval) => {
-                if (!inValidVendors.has(listval.id)) {
-                    vendorIds.push(listval.id);
-                }
-            });
-        }
-
-        var vendorIdsChunk = [];
-        let sortedAndMergedData = [];
-        var groupedData = {};
-
-        // Split vendor IDs into chunks of 10
-        while (vendorIds.length > 0) {
-            vendorIdsChunk.push(vendorIds.splice(0, 10));
-        }
-
-        // Fetch products for each chunk
-        await Promise.all(
-            vendorIdsChunk.map(async (vendorIds) => {
-                const productsnapshot = await productsref.where("vendorID", "in", vendorIds).get();
-                productsnapshot.docs.forEach((listval) => {
-                    const val = listval.data();
-
-                    if (subscriptionModel == true || subscriptionModel == "true") {
-                        if (!groupedData[val.vendorID]) {
-                            groupedData[val.vendorID] = [];
-                        }
+        if (!user_zone_id) return;
+        try {
+            var r = await fetch(HOME_API_BASE + '/products-in-zone?zone_id=' + encodeURIComponent(user_zone_id) + '&limit=500');
+            var list = r.ok ? await r.json() : [];
+            if (subscriptionModel == true || subscriptionModel == "true") {
+                var groupedData = {};
+                list.forEach(function(val) {
+                    if (!inValidVendors.has(val.vendorID)) {
+                        if (!groupedData[val.vendorID]) groupedData[val.vendorID] = [];
                         groupedData[val.vendorID].push(val);
-                    } else {
-                        productdata.push(val);
                     }
                 });
-            })
-        );
-        // Process groupedData for subscriptionModel
-        if (subscriptionModel == true || subscriptionModel == "true") {
-            await Promise.all(
-                Object.keys(groupedData).map(async (vendorID) => {
-                    let products = groupedData[vendorID];
-
-                    const vendorItemLimit = await getVendorItemLimit(vendorID);
-
-                    // Sort by createdAt
-                    products.sort((a, b) => {
-                        if (a.hasOwnProperty("createdAt") && b.hasOwnProperty("createdAt")) {
-                            const timeA = new Date(a.createdAt.toDate()).getTime();
-                            const timeB = new Date(b.createdAt.toDate()).getTime();
-                            return timeA - timeB; // Ascending order
-                        }
+                var sortedAndMergedData = [];
+                for (var vendorID in groupedData) {
+                    var products = groupedData[vendorID];
+                    var vendorItemLimit = await getVendorItemLimit(vendorID);
+                    products.sort(function(a, b) {
+                        var tA = (a.createdAt && a.createdAt.seconds) ? a.createdAt.seconds * 1000 : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+                        var tB = (b.createdAt && b.createdAt.seconds) ? b.createdAt.seconds * 1000 : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+                        return tA - tB;
                     });
-
-                    // Apply vendor item limit
-                    if (parseInt(vendorItemLimit) != -1) {
-                        products = products.slice(0, vendorItemLimit);
-                    }
+                    if (parseInt(vendorItemLimit) != -1 && parseInt(vendorItemLimit) > 0) products = products.slice(0, vendorItemLimit);
                     sortedAndMergedData = sortedAndMergedData.concat(products);
-                })
-            );
-
-            productdata = sortedAndMergedData;
+                }
+                productdata = sortedAndMergedData;
+            } else {
+                productdata = list.filter(function(val) { return !inValidVendors.has(val.vendorID); });
+            }
+        } catch (e) {
+            console.error('getProductList error', e);
+            productdata = [];
         }
     }
 
     async function getVendorList() {
-        vendorsref.where('zoneId', '==', user_zone_id).get().then(async function(vendorsnapshot) {
-            vendorsnapshot.docs.forEach((listval) => {
-                var val = listval.data();
-                if (!inValidVendors.has(listval.id)) {
-                    vendordata.push(val);
-                }
+        if (!user_zone_id) return;
+        try {
+            var r = await fetch(HOME_API_BASE + '/vendors?zone_id=' + encodeURIComponent(user_zone_id) + '&limit=500');
+            var list = r.ok ? await r.json() : [];
+            list.forEach(function(val) {
+                if (!inValidVendors.has(val.id)) vendordata.push(val);
             });
-        });
+        } catch (e) {
+            console.error('getVendorList error', e);
+        }
     }
     $(document).ready(async function() {
         $("#data-table_processing").show();
@@ -1211,19 +1159,21 @@
                     }
                 });
 
-                // Get vendor data for products
+                // Get vendor data for products (MySQL API)
                 if (products.length > 0) {
-                    const vendorPromises = products.map(vendorId =>
-                        database.collection('vendors').doc(vendorId).get()
-                    );
-                    const vendorSnapshots = await Promise.all(vendorPromises);
-
-                    vendorSnapshots.forEach(snapshot => {
-                        var vendor_data = snapshot.data();
-                        if (vendor_data) {
-                            vendors.push(vendor_data);
-                        }
-                    });
+                    var seen = {};
+                    for (var pi = 0; pi < products.length; pi++) {
+                        var vid = products[pi];
+                        if (seen[vid]) continue;
+                        seen[vid] = true;
+                        try {
+                            var vr = await fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(vid));
+                            if (vr.ok) {
+                                var vendor_data = await vr.json();
+                                if (vendor_data && vendor_data.id) vendors.push(vendor_data);
+                            }
+                        } catch (e) { /* skip */ }
+                    }
                 }
 
                 // Search in vendor names
@@ -1238,16 +1188,10 @@
                     }
                 });
             } else {
-                // Show all vendors
-                const snapshots = await vendorsref.where('zoneId', '==', user_zone_id).get();
-                if (snapshots) {
-                    snapshots.docs.forEach((listval) => {
-                        var datas = listval.data();
-                        if (!inValidVendors.has(listval.id)) {
-                            vendors.push(datas);
-                        }
-                    });
-                }
+                // Show all vendors (from already loaded vendordata)
+                vendordata.forEach(function(d) {
+                    if (!inValidVendors.has(d.id)) vendors.push(d);
+                });
                 $('#myTab2').hide();
             }
 
@@ -1397,7 +1341,7 @@
                         html += '<p class="text-muted small mb-1"><i class="feather-map-pin mr-1"></i>' + vendor.title + '</p>';
                     }
                 }
-                let final_price = priceData[val.id];
+                let final_price = priceData[val.id] || { price: val.price, dis_price: val.disPrice, min: val.min_price || val.price, max: val.max_price || val.price };
 
                 if (val.disPrice && val.disPrice !== '0' && !val.item_attribute) {
                     let or_price = getProductFormattedPrice(parseFloat(final_price.price));
@@ -1432,30 +1376,27 @@
     }
     async function getVendorItemLimit(vendorID) {
         var itemLimit = 0;
-        await database.collection('vendors').where('id', '==', vendorID).get().then(async function(snapshots) {
-            if (snapshots.docs.length > 0) {
-                var data = snapshots.docs[0].data();
-                if (data.hasOwnProperty('subscription_plan') && data.subscription_plan != null && data.subscription_plan != '') {
-                    itemLimit = data.subscription_plan.itemLimit;
-                }
+        try {
+            var r = await fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(vendorID));
+            if (r.ok) {
+                var data = await r.json();
+                if (data.subscription_plan && data.subscription_plan.itemLimit != null) itemLimit = data.subscription_plan.itemLimit;
             }
-        })
+        } catch (e) {}
         return itemLimit;
     }
 
     function checkSelfDeliveryForVendor(vendorId) {
-        setTimeout(function() {
-            database.collection('vendors').doc(vendorId).get().then(async function(snapshots) {
-                if (snapshots.exists) {
-                    var data = snapshots.data();
-                    if (data.hasOwnProperty('isSelfDelivery') && data.isSelfDelivery != null && data.isSelfDelivery != '') {
-                        if (data.isSelfDelivery && isSelfDeliveryGlobally) {
-                            console.log(vendorId)
-                            $('.free-delivery-' + vendorId).html('<span><img src="{{ asset('img/free_delivery.png') }}" width="100px"> {{trans("lang.free_delivery")}}</span>');
-                        }
+        setTimeout(async function() {
+            try {
+                var r = await fetch(HOME_API_BASE + '/vendor/' + encodeURIComponent(vendorId));
+                if (r.ok) {
+                    var data = await r.json();
+                    if (data.isSelfDelivery && isSelfDeliveryGlobally) {
+                        $('.free-delivery-' + vendorId).html('<span><img src="{{ asset('img/free_delivery.png') }}" width="100px"> {{trans("lang.free_delivery")}}</span>');
                     }
                 }
-            })
+            } catch (e) {}
         }, 3000);
     }
 
@@ -1637,7 +1578,7 @@
                         html += '<p class="text-muted small mb-1"><i class="feather-map-pin mr-1"></i>' + vendor.title + '</p>';
                     }
                 }
-                let final_price = priceData[val.id];
+                let final_price = priceData[val.id] || { price: val.price, dis_price: val.disPrice, min: val.min_price || val.price, max: val.max_price || val.price };
 
                 if (val.disPrice && val.disPrice !== '0' && !val.item_attribute) {
                     let or_price = getProductFormattedPrice(parseFloat(final_price.price));

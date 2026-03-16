@@ -12,31 +12,29 @@
             }
         }
     </script>
-    
+
     <!-- Mart Cart Components -->
     <script src="{{ asset('js/mart-cart.js') }}"></script>
-    
+
     <!-- Alpine.js CDN -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 
-    <!-- Firebase SDK -->
-    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-firestore-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-auth-compat.js"></script>
-    <!-- Firebase for location detection -->
-    <script src="{{ asset('js/geofirestore.js') }}"></script>
-    <script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
-    
+    <!-- Firebase SDK (removed – now using MySQL APIs for settings and zone detection) -->
+{{--    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>--}}
+{{--    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-firestore-compat.js"></script>--}}
+{{--    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-auth-compat.js"></script>--}}
+    {{-- <script src="{{ asset('js/geofirestore.js') }}"></script> --}}
+{{--    <script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>--}}
+
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-
-
-
-
+    <!-- Mart content: shown only when user's current zone matches a mart vendor's zoneId -->
+    <div id="mart-checking" class="max-w-7xl mx-auto px-4 py-16 text-center">
+        <p class="text-gray-500">Checking availability in your area...</p>
+    </div>
+    <div id="mart-content" class="hidden">
     <x-mart.top-cat-items :categories="$categories ?? []"/>
-    {{--   --}}
-
     <x-mart.carousel :banners="$banners ?? []"/>
     <x-mart.banner-card :products="$spotlight ?? []" :header="'✨ In the Spotlight'"
                         :idea="'Handpicked essentials shining bright—discover the products everyone talking about.'"/>
@@ -104,11 +102,11 @@
                 </div>
             @else
                 <!-- Fallback: Show default item card if no section-based items -->
-                <div class="space-y-16">
-                    <div class="bg-white rounded-2xl shadow-sm p-6">
-                        <x-mart.item-card headings="Get Your Home Needs"/>
-                    </div>
-                </div>
+{{--                <div class="space-y-16">--}}
+{{--                    <div class="bg-white rounded-2xl shadow-sm p-6">--}}
+{{--                        <x-mart.item-card headings="Get Your Home Needs"/>--}}
+{{--                    </div>--}}
+{{--                </div>--}}
             @endif
         </div>
     </div>
@@ -116,6 +114,27 @@
     <!-- Cart Components -->
     <x-mart.cart/>
     <x-mart.cart-popup/>
+    </div>
+    <!-- Shown when user's zone has no mart vendor (zoneId does not match any vendor with vType = mart) -->
+    <div id="mart-not-available-message" class="hidden max-w-7xl mx-auto px-4 py-16 text-center">
+        <div class="bg-white rounded-2xl shadow-lg border border-gray-200 p-12 inline-block">
+            <div class="w-20 h-20 mx-auto mb-6 rounded-full bg-gray-100 flex items-center justify-center">
+                <svg class="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                </svg>
+            </div>
+            <h2 class="text-2xl font-bold text-gray-800 mb-3">Mart does not exist in this area</h2>
+            <p class="text-gray-600 mb-8 max-w-md mx-auto">Your current zone is not served by Mart. Please try a different location to browse and order.</p>
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                <a href="{{ url('set-location') }}" class="inline-flex items-center justify-center px-6 py-3 bg-[#007F73] text-white rounded-lg hover:bg-[#005f56] transition-colors font-medium">
+                    Change location
+                </a>
+                <a href="{{ url('/') }}" class="inline-flex items-center justify-center px-6 py-3 bg-gray-100 text-gray-800 rounded-lg hover:bg-gray-200 transition-colors font-medium">
+                    Go to Home
+                </a>
+            </div>
+        </div>
+    </div>
 </x-layouts.app>
 
 <!-- Floating Button Styles -->
@@ -194,26 +213,8 @@
     </svg>
 </a>
 
-<!-- Firebase Configuration and Location Logic for Mart Page -->
+<!-- Location Logic for Mart Page (MySQL-backed APIs, no Firebase) -->
 <script>
-    // Firebase configuration
-    const firebaseConfig = {
-        apiKey: "{{ config('firebase.api_key') }}",
-        authDomain: "{{ config('firebase.auth_domain') }}",
-        projectId: "{{ config('firebase.project_id') }}",
-        storageBucket: "{{ config('firebase.storage_bucket') }}",
-        messagingSenderId: "{{ config('firebase.messaging_sender_id') }}",
-        appId: "{{ config('firebase.app_id') }}"
-    };
-
-    // Initialize Firebase
-    firebase.initializeApp(firebaseConfig);
-    
-    // Initialize Firebase services
-    var firestore = firebase.firestore();
-    var database = firestore; // Alias for compatibility
-    var geoFirestore = new GeoFirestore(firestore);
-
     // Location variables (same as home page)
     var address_lat, address_lng, user_zone_id;
 
@@ -266,6 +267,59 @@
         }
     }
 
+    // Show mart only when user's current zone matches a vendor with vType = mart and same zoneId
+    function setMartVisibility(martAvailable) {
+        const checkingEl = document.getElementById('mart-checking');
+        const contentEl = document.getElementById('mart-content');
+        const messageEl = document.getElementById('mart-not-available-message');
+        if (!contentEl || !messageEl) return;
+        if (checkingEl) {
+            checkingEl.classList.add('hidden');
+            checkingEl.style.display = 'none';
+        }
+        if (martAvailable) {
+            contentEl.style.display = '';
+            contentEl.classList.remove('hidden');
+            messageEl.classList.add('hidden');
+            messageEl.style.display = 'none';
+        } else {
+            contentEl.style.display = 'none';
+            contentEl.classList.add('hidden');
+            messageEl.classList.remove('hidden');
+            messageEl.style.display = 'block';
+            // if (typeof Swal !== 'undefined') {
+            //     Swal.fire({
+            //         title: 'Mart not available',
+            //         text: 'Mart does not exist in this area. Please try a different location.',
+            //         icon: 'info',
+            //         confirmButtonText: 'OK'
+            //     });
+            // } else {
+            //     alert('Mart does not exist in this area. Please try a different location.');
+            // }
+        }
+    }
+
+    async function checkMartInZone(zoneId) {
+        if (!zoneId || typeof zoneId !== 'string' || zoneId.trim() === '') return;
+        try {
+            const url = '{{ url('api/mart/check-zone') }}' + '?zone_id=' + encodeURIComponent(zoneId.trim());
+            const res = await fetch(url, {
+                headers: {
+                    'Accept': 'application/json'
+                }
+            });
+
+            const data = await res.json();
+            const martAvailable = data && data.mart_available === true;
+            setMartVisibility(martAvailable);
+        } catch (e) {
+            console.error('Mart page - Error checking zone (API):', e);
+            // If API fails, don't block mart UI
+            setMartVisibility(true);
+        }
+    }
+
     // Initialize location from cookies (same logic as home page)
     function initializeLocationFromCookies() {
         address_lat = getCookie('address_lat');
@@ -292,6 +346,8 @@
             console.log("Mart page - Zone ID not found in cookies, attempting to detect zone...");
             // We'll try to detect the zone, but don't block the page if it fails
             detectZoneFromLocation();
+        } else {
+            checkMartInZone(user_zone_id);
         }
 
         // Update navbar with current address
@@ -300,61 +356,43 @@
         return true;
     }
 
-    // Function to detect zone from location (similar to home page logic)
+    // Function to detect zone from location using MySQL-backed API (home-api.check-zone)
     async function detectZoneFromLocation() {
         if (!address_lat || !address_lng) {
             console.log("Mart page - Cannot detect zone: no location data");
+            setMartVisibility(false);
             return;
         }
 
         try {
             console.log("Mart page - Detecting zone for location:", address_lat, address_lng);
 
-            // Use the same zone detection logic as home page
-            var zone_list = [];
-            var snapshots = await database.collection('zone').where("publish", "==", true).get();
+            const response = await fetch('{{ route('home-api.check-zone') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=\"csrf-token\"]') && document.querySelector('meta[name=\"csrf-token\"]').getAttribute('content') || ''
+                },
+                body: JSON.stringify({
+                    lat: address_lat,
+                    lng: address_lng
+                })
+            });
 
-            if (snapshots.docs.length > 0) {
-                snapshots.docs.forEach((snapshot) => {
-                    var zone_data = snapshot.data();
-                    zone_data.id = snapshot.id;
-                    zone_list.push(zone_data);
-                });
+            const data = await response.json();
+            if (data && data.zone_id) {
+                user_zone_id = data.zone_id;
+                console.log("✅ Mart page - Zone detected via API:", user_zone_id);
+                setCookie('user_zone_id', user_zone_id, 365);
+                checkMartInZone(user_zone_id);
+            } else {
+                console.log("Mart page - No zone found for current location via API");
+                setMartVisibility(false);
             }
-
-            if (zone_list.length > 0) {
-                for (let i = 0; i < zone_list.length; i++) {
-                    var zone = zone_list[i];
-                    var vertices_x = [];
-                    var vertices_y = [];
-
-                    if (zone.area && zone.area.length > 0) {
-                        for (let j = 0; j < zone.area.length; j++) {
-                            var geopoint = zone.area[j];
-                            vertices_x.push(geopoint.longitude);
-                            vertices_y.push(geopoint.latitude);
-                        }
-
-                        var points_polygon = (vertices_x.length) - 1;
-                        var isInZone = is_in_polygon(points_polygon, vertices_x, vertices_y, address_lng, address_lat);
-
-                        if (isInZone) {
-                            user_zone_id = zone.id;
-                            console.log("✅ Mart page - Zone detected:", user_zone_id, "-", zone.title || "No title");
-
-                            // Save zone ID to cookies
-                            setCookie('user_zone_id', user_zone_id, 365);
-                            console.log("Mart page - Zone ID saved to cookies:", user_zone_id);
-
-                            return;
-                        }
-                    }
-                }
-            }
-
-            console.log("Mart page - No zone found for current location");
         } catch (error) {
-            console.error("Mart page - Error detecting zone:", error);
+            console.error("Mart page - Error detecting zone via API:", error);
+            setMartVisibility(false);
         }
     }
 
@@ -470,8 +508,7 @@
 
         console.log("Mart page - Location updated:", {address_lat, address_lng, user_zone_id});
 
-        // Refresh page or update content as needed
-        // window.location.reload();
+        if (newZoneId) checkMartInZone(newZoneId);
     }
 
     // Make location variables globally available for other scripts

@@ -503,50 +503,36 @@
     </div>
 </div>
 @include('layouts.footer')
-<script src="https://unpkg.com/geofirestore/dist/geofirestore.js"></script>
-<script src="https://cdn.firebase.com/libs/geofire/5.0.1/geofire.min.js"></script>
 <script type="text/javascript">
-    var firestore = firebase.firestore();
-    var geoFirestore = new GeoFirestore(firestore);
+    @php
+        $init = $initialData ?? [
+            'placeholderImageSrc' => asset('img/placeholder.png'),
+            'currentCurrency' => '₹',
+            'currencyAtRight' => false,
+            'decimal_degits' => 0,
+            'VendorNearBy' => 10,
+            'radiusUnit' => 'km',
+            'zones' => [],
+            'categoryTitle' => '',
+            'productListApiBase' => url('product-list-api'),
+            'homeApiBase' => url('home-api'),
+        ];
+    @endphp
+    var PRODUCT_LIST_API_BASE = @json($init['productListApiBase'] ?? url('product-list-api'));
     var priceData = {};
-    var type = '<?php echo $type; ?>';
-    var id = '<?php echo $id; ?>';
+    var type = @json($type ?? '');
+    var id = @json($id ?? '');
     var vendorIds = [];
-    var idRef = database.collection('vendor_categories').doc(id);
-    var catsRef = database.collection('vendor_categories').where('publish', '==', true);
-    var placeholderImageRef = database.collection('settings').doc('placeHolderImage');
-    var placeholderImageSrc = '';
-    placeholderImageRef.get().then(async function(placeholderImageSnapshots) {
-        var placeHolderImageData = placeholderImageSnapshots.data();
-        placeholderImageSrc = placeHolderImageData.image;
-    })
-    idRef.get().then(async function(idRefSnapshots) {
-        var idRefData = idRefSnapshots.data();
-        $("#title").text(idRefData.title + ' ' + "{{ trans('lang.products') }}");
-    })
-    var VendorNearBy = '';
-    var DriverNearByRef = database.collection('settings').doc('RestaurantNearBy');
-    DriverNearByRef.get().then(async function(DriverNearByRefSnapshots) {
-        var DriverNearByRefData = DriverNearByRefSnapshots.data();
-        VendorNearBy = parseInt(DriverNearByRefData.radios);
-        radiusUnit=DriverNearByRefData.distanceType;
-            if (radiusUnit == 'miles') {
-                VendorNearBy = parseInt(VendorNearBy * 1.60934)
-            }
-        address_lat = parseFloat(address_lat);
-        address_lng = parseFloat(address_lng);
-    });
-    var decimal_degits = 0;
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
-    refCurrency.get().then(async function(snapshots) {
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        if (currencyData.decimal_degits) {
-            decimal_degits = currencyData.decimal_degits;
-        }
-    });
-    var inValidVendors=new Set();
+    var placeholderImageSrc = @json($init['placeholderImageSrc'] ?? asset('img/placeholder.png'));
+    var VendorNearBy = parseInt(@json($init['VendorNearBy'] ?? 10), 10);
+    var radiusUnit = @json($init['radiusUnit'] ?? 'km');
+    var decimal_degits = parseInt(@json($init['decimal_degits'] ?? 0), 10);
+    if (typeof currentCurrency === 'undefined') { var currentCurrency = @json($init['currentCurrency'] ?? '₹'); }
+    if (typeof currencyAtRight === 'undefined') { var currencyAtRight = @json($init['currencyAtRight'] ?? false); }
+    $("#title").text(@json($init['categoryTitle'] ?? '') + ' ' + "{{ trans('lang.products') }}");
+    if (typeof address_lat !== 'undefined') { address_lat = parseFloat(address_lat); }
+    if (typeof address_lng !== 'undefined') { address_lng = parseFloat(address_lng); }
+    var inValidVendors = new Set();
     
     // Initialize randomized ratings for fallback
     window.randomizedRatings = {};
@@ -762,7 +748,6 @@
         }
     })
     async function getCategories() {
-        // Wait for user_zone_id to be available
         if (!user_zone_id) {
             console.log('Waiting for zone ID...');
             await new Promise(resolve => {
@@ -771,169 +756,82 @@
                         clearInterval(checkZone);
                         resolve();
                     }
-                }, 1000); // Changed from 100ms to 1000ms to reduce server load
+                }, 1000);
             });
         }
-        
-        catsRef.get().then(async function(snapshots) {
-            if (snapshots != undefined) {
-                var html = '';
-                html = await buildCategoryHTML(snapshots);
-                if (html != '') {
-                    var append_list = document.getElementById('category-list');
-                    append_list.innerHTML = html;
-                    var category_id = $('#category-list .active').data('category-id');
-                    if (category_id) {
-                        getProducts(type, category_id);
-                    }
+        try {
+            var r = await fetch(PRODUCT_LIST_API_BASE + '/categories?zone_id=' + encodeURIComponent(user_zone_id));
+            if (!r.ok) { document.getElementById('category-list').innerHTML = '<p class="text-muted">No categories.</p>'; return; }
+            var alldata = await r.json();
+            var html = buildCategoryHTMLFromList(alldata);
+            if (html) {
+                document.getElementById('category-list').innerHTML = html;
+                var category_id = $('#category-list .active').data('category-id');
+                if (category_id) {
+                    getProducts(type, category_id);
                 }
-            }
-        });
-    }
-    async function buildCategoryHTML(snapshots) {
-        var html = '';
-        var alldata = [];
-        snapshots.docs.forEach((listval) => {
-            var datas = listval.data();
-            datas.id = listval.id;
-            alldata.push(datas);
-        });
-
-        // Get restaurant count for each category
-        var categoriesWithCount = [];
-        
-        // Create all queries at once for better performance
-        const queries = [];
-        for (let category of alldata) {
-            const arrayQuery = database.collection('vendors')
-                .where('categoryID', 'array-contains', category.id)
-                .where('zoneId', '==', user_zone_id);
-            
-            const stringQuery = database.collection('vendors')
-                .where('categoryID', '==', category.id)
-                .where('zoneId', '==', user_zone_id);
-            
-            queries.push({ category, arrayQuery, stringQuery });
-        }
-        
-        // Execute all queries in parallel
-        const results = await Promise.allSettled(
-            queries.map(async ({ category, arrayQuery, stringQuery }) => {
-                try {
-                    const [arrayResults, stringResults] = await Promise.all([
-                        arrayQuery.get(),
-                        stringQuery.get()
-                    ]);
-
-                    // Combine results, removing duplicates
-                    const vendorIds = new Set();
-                    arrayResults.docs.forEach(doc => {
-                        if (!vendorIds.has(doc.id)) {
-                            vendorIds.add(doc.id);
-                        }
-                    });
-                    stringResults.docs.forEach(doc => {
-                        if (!vendorIds.has(doc.id)) {
-                            vendorIds.add(doc.id);
-                        }
-                    });
-
-                    category.restaurantCount = vendorIds.size;
-                    return category;
-                } catch (error) {
-                    console.error('Error getting restaurant count for category:', category.id, error);
-                    category.restaurantCount = 0;
-                    return category;
-                }
-            })
-        );
-        
-        // Collect successful results
-        results.forEach(result => {
-            if (result.status === 'fulfilled') {
-                categoriesWithCount.push(result.value);
             } else {
-                console.error('Failed to get category data:', result.reason);
+                document.getElementById('category-list').innerHTML = '<p class="text-muted">No categories.</p>';
             }
-        });
-
-        // Sort categories: selected category first, then by restaurant count (descending)
-        categoriesWithCount.sort((a, b) => {
-            // First priority: selected category (id matches the current category)
+        } catch (e) {
+            console.error('getCategories error', e);
+            document.getElementById('category-list').innerHTML = '<p class="text-muted">Failed to load categories.</p>';
+        }
+    }
+    function buildCategoryHTMLFromList(alldata) {
+        if (!alldata || !alldata.length) return '';
+        var sorted = alldata.slice().sort((a, b) => {
             if (a.id === id) return -1;
             if (b.id === id) return 1;
-            
-            // Second priority: restaurant count (descending)
-            return b.restaurantCount - a.restaurantCount;
+            return (b.restaurantCount || 0) - (a.restaurantCount || 0);
         });
-
-        html = html + '<div class="vandor-sidebar">';
-        html = html + '<h3>{{ trans('lang.categories') }}</h3>';
-        html = html + '<ul class="vandorcat-list">';
-        categoriesWithCount.forEach((listval) => {
-            var val = listval;
-            if (val.photo != "" && val.photo != null) {
-                photo = val.photo;
-            } else {
-                photo = placeholderImageSrc;
-            }
-            if (id == val.id) {
-                html = html + '<li class="category-item active" data-category-id="' + val.id + '">';
-            } else {
-                html = html + '<li class="category-item" data-category-id="' + val.id + '">';
-            }
-            html = html + '<a href="javascript:void(0)"><div class="category-content"><span><img onerror="this.onerror=null;this.src=\'' +
-                placeholderImageSrc + '\'" src="' + photo + '"></span>' + val.title + '</div><span class="badge badge-secondary">' + val.restaurantCount + '</span></a>';
-            html = html + '</li>';
+        var html = '<div class="vandor-sidebar"><h3>{{ trans('lang.categories') }}</h3><ul class="vandorcat-list">';
+        sorted.forEach(function(val) {
+            var photo = (val.photo && val.photo !== '') ? val.photo : placeholderImageSrc;
+            var active = (id === val.id) ? ' active' : '';
+            html += '<li class="category-item' + active + '" data-category-id="' + (val.id || '') + '">';
+            html += '<a href="javascript:void(0)"><div class="category-content"><span><img onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" src="' + photo + '"></span>' + (val.title || '') + '</div><span class="badge badge-secondary">' + (val.restaurantCount || 0) + '</span></a></li>';
         });
-        html = html + '</ul>';
+        html += '</ul>';
         return html;
     }
-    async function getProducts(type, id) {
+    async function getProducts(type, catId) {
         jQuery("#data-table_processing").show();
-        var html = '';
         var product_list = document.getElementById('product-list');
         product_list.innerHTML = '';
-        var idRef = database.collection('vendor_categories').doc(id);
-        idRef.get().then(async function(idRefSnapshots) {
-            var idRefData = idRefSnapshots.data();
-            $("#title").text(idRefData.title + ' ' + "{{ trans('lang.products') }}");
-        })
-        var vendorsSnapshots = await geoFirestore.collection('vendors').near({
-            center: new firebase.firestore.GeoPoint(address_lat, address_lng),
-            radius: VendorNearBy
-        }).limit(200).where('zoneId', '==', user_zone_id).get();
-        if (vendorsSnapshots.docs.length > 0) {
-            vendorsSnapshots.docs.forEach((listval) => {
-             if (!inValidVendors.has(listval.id)) {
-                    vendorIds.push(listval.id);
+        var lat = (typeof address_lat !== 'undefined') ? parseFloat(address_lat) : '';
+        var lng = (typeof address_lng !== 'undefined') ? parseFloat(address_lng) : '';
+        var params = 'category_id=' + encodeURIComponent(catId) + '&zone_id=' + encodeURIComponent(user_zone_id || '');
+        if (lat !== '' && lng !== '' && !isNaN(lat) && !isNaN(lng)) {
+            params += '&lat=' + lat + '&lng=' + lng + '&radius_km=' + VendorNearBy;
+        }
+        try {
+            var r = await fetch(PRODUCT_LIST_API_BASE + '/products?' + params);
+            if (!r.ok) {
+                product_list.innerHTML = "<h5 class='font-weight-bold text-center mt-3'>{{ trans('lang.no_results') }}</h5>";
+                jQuery("#data-table_processing").hide();
+                return;
+            }
+            var data = await r.json();
+            if (data.category_title) {
+                $("#title").text(data.category_title + ' ' + "{{ trans('lang.products') }}");
+            }
+            vendorIds = data.vendors || [];
+            currentProducts = data.products || [];
+            priceData = {};
+            currentProducts.forEach(function(p) {
+                if (p.price_info) {
+                    priceData[p.id] = p.price_info;
                 }
             });
-            var productsRef = database.collection('vendor_products').where('categoryID', '==', id).where("publish",
-                "==", true);
-            productsRef.get().then(async function(snapshots) {
-                if (snapshots.docs.length > 0) {
-                    // Store products for filtering/sorting
-                    currentProducts = [];
-                    snapshots.docs.forEach((doc) => {
-                        const data = doc.data();
-                        data.id = doc.id;
-                        if ($.inArray(data.vendorID, vendorIds) !== -1) {
-                            currentProducts.push(data);
-                        }
-                    });
-                    
-                    // Apply filters and sort
-                    applyFiltersAndSort();
-                } else {
-                    html = html +
-                        "<h5 class='font-weight-bold text-center mt-3'>{{ trans('lang.no_results') }}</h5>";
-                    product_list.innerHTML = html;
-                }
-            });
-        } else {
-            html = html + "<h5 class='font-weight-bold text-center mt-3'>{{ trans('lang.no_results') }}</h5>";
-            product_list.innerHTML = html;
+            if (currentProducts.length > 0) {
+                applyFiltersAndSort();
+            } else {
+                product_list.innerHTML = "<h5 class='font-weight-bold text-center mt-3'>{{ trans('lang.no_results') }}</h5>";
+            }
+        } catch (e) {
+            console.error('getProducts error', e);
+            product_list.innerHTML = "<h5 class='font-weight-bold text-center mt-3'>{{ trans('lang.no_results') }}</h5>";
         }
         jQuery("#data-table_processing").hide();
     }
@@ -1001,7 +899,7 @@
                 photo +
                 '" class="img-fluid item-img w-100"></a></div><div class="py-2 position-relative"><div class="list-card-body"><h6 class="mb-1"><a href="' +
                 restaurant_url + '" class="text-black product-restaurant-link" data-product-id="' + val.id + '" data-vendor-id="' + val.vendorID + '">' + val.name + '</a></h6>';
-            let final_price = priceData[val.id];
+            let final_price = priceData[val.id] || { price: val.price, dis_price: val.disPrice || 0, min: val.price, max: val.price };
             if (val.disPrice && val.disPrice !== '0' && !val.item_attribute) {
                 let or_price = getProductFormattedPrice(parseFloat(final_price.price));
                 let dis_price = getProductFormattedPrice(parseFloat(final_price.dis_price));

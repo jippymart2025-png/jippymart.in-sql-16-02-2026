@@ -4,31 +4,82 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\VendorUsers;
 use App\Models\User;
+use App\Models\Setting;
+use App\Models\Currency;
+use App\Models\Vendor;
+use App\Models\Tax;
+use App\Models\Coupon;
+use App\Models\DynamicNotification;
+use App\Models\restaurant_orders;
+use Illuminate\Support\Facades\Session;
 use Razorpay\Api\Api;
 use Xendit\Configuration;
 use Xendit\Invoice\InvoiceApi;
 use Xendit\Invoice\CreateInvoiceRequest;
 use Xendit\XenditSdkException;
 use GuzzleHttp\Client;
-use Session;
-use App\Services\DeliveryChargeService;
 
 class CheckoutController extends Controller
 {
-    protected $deliveryChargeService;
-
-    /**
-     * Create a new controller instance.
-     *
-     * @return void
-     */
-    public function __construct(DeliveryChargeService $deliveryChargeService)
+    public function __construct()
     {
         if (!isset($_COOKIE['address_name'])) {
             \Redirect::to('set-location')->send();
         }
         $this->middleware('auth');
-        $this->deliveryChargeService = $deliveryChargeService;
+    }
+
+    private function shouldUseNewDeliverySystem(): bool
+    {
+        return (bool) config('delivery_charge.enable_new_system', true);
+    }
+
+    private function getDeliverySettings(): array
+    {
+        $defaults = [
+            'base_delivery_charge' => 23,
+            'item_total_threshold' => 299,
+            'free_delivery_distance_km' => 7,
+            'per_km_charge_above_free_distance' => 8,
+        ];
+        $fromSetting = Setting::getByDocument('DeliveryCharge');
+        return is_array($fromSetting) ? array_merge($defaults, $fromSetting) : $defaults;
+    }
+
+    private function calculateDeliveryChargeInline(float $itemTotal, float $distance): array
+    {
+        $s = $this->getDeliverySettings();
+        $base = $s['base_delivery_charge'];
+        $threshold = $s['item_total_threshold'];
+        $freeKm = $s['free_delivery_distance_km'];
+        $perKm = $s['per_km_charge_above_free_distance'];
+        $originalFee = $distance <= $freeKm ? $base : $base + (($distance - $freeKm) * $perKm);
+        $actualFee = $itemTotal < $threshold
+            ? $originalFee
+            : ($distance <= $freeKm ? 0 : ($distance - $freeKm) * $perKm);
+        $isFree = $itemTotal >= $threshold && $distance <= $freeKm;
+
+        // Build UI components expected by cart_item.blade.php
+        $type = $isFree ? 'free_delivery' : ($actualFee > 0 ? 'extra_distance' : 'normal');
+        $components = [
+            'type' => $type,
+            'main_text' => $actualFee == 0 ? 'Free Delivery' : '₹' . number_format($actualFee, 2),
+            'sub_text' => $originalFee > 0 ? '₹' . number_format($originalFee, 2) : '',
+            'strikethrough' => $originalFee > $actualFee,
+        ];
+
+        // For extra_distance cards, template expects charged_amount field
+        if ($type === 'extra_distance') {
+            $components['charged_amount'] = '₹' . number_format($actualFee, 2);
+        }
+
+        return [
+            'original_fee' => $originalFee,
+            'actual_fee' => $actualFee,
+            'is_free_delivery' => $isFree,
+            'savings' => $originalFee - $actualFee,
+            'ui_components' => $components,
+        ];
     }
     /**
      * Write code on Method
@@ -42,7 +93,7 @@ class CheckoutController extends Controller
             Session::put('takeawayOption', 'false');
             Session::save();
         }
-        
+
         $email = Auth::user()->email;
         $user = VendorUsers::where('email', $email)->first();
 
@@ -79,7 +130,7 @@ class CheckoutController extends Controller
                 $cart['deliverykm'] = $kmradius;
 
                 // Apply new delivery charge system if enabled
-                if ($this->deliveryChargeService->shouldUseNewDeliverySystem()) {
+                if ($this->shouldUseNewDeliverySystem()) {
                     // Calculate item total for new delivery charge system
                     $itemTotal = $this->calculateCartItemTotal($cart);
 
@@ -94,7 +145,7 @@ class CheckoutController extends Controller
                     }
 
                     // Calculate new delivery charge
-                    $calculation = $this->deliveryChargeService->calculateDeliveryCharge($itemTotal, $kmradius);
+                    $calculation = $this->calculateDeliveryChargeInline($itemTotal, $kmradius);
                     $cart['deliverycharge'] = $calculation['actual_fee'];
                     $cart['deliverychargemain'] = $calculation['original_fee'];
                     $cart['delivery_charge_calculation'] = $calculation;
@@ -117,7 +168,7 @@ class CheckoutController extends Controller
                     $cart['deliverycharge'] = $cart['delivery_charge_calculation']['actual_fee'];
                 } else {
                     // If no delivery charge calculation exists, try to calculate with default distance
-                    if ($this->deliveryChargeService->shouldUseNewDeliverySystem()) {
+                    if ($this->shouldUseNewDeliverySystem()) {
                         $itemTotal = $this->calculateCartItemTotal($cart);
 
                         // Debug information (remove in production)
@@ -141,7 +192,7 @@ class CheckoutController extends Controller
                             } else {
                                 // For items above threshold, use a default distance of 5km if restaurant coordinates are missing
                                 $defaultDistance = 5;
-                                $calculation = $this->deliveryChargeService->calculateDeliveryCharge($itemTotal, $defaultDistance);
+                                $calculation = $this->calculateDeliveryChargeInline($itemTotal, $defaultDistance);
                                 $cart['deliverycharge'] = $calculation['actual_fee'];
                                 $cart['deliverychargemain'] = $calculation['original_fee'];
                                 $cart['delivery_charge_calculation'] = $calculation;
@@ -202,7 +253,200 @@ class CheckoutController extends Controller
             Session::put('cart', $cart);
             Session::save();
         }
-        return view('checkout.checkout', ['is_checkout' => 1, 'cart' => $cart, 'id' => $user->uuid]);
+
+        $userId = $user->uuid ?? (string) (Auth::id());
+        $checkoutData = $this->buildCheckoutData($userId, $cart);
+        return view('checkout.checkout', [
+            'is_checkout' => 1,
+            'cart' => $cart,
+            'id' => $userId,
+            'checkoutData' => $checkoutData,
+        ]);
+    }
+
+    /**
+     * Build checkout initial data from MySQL (replaces Firebase reads).
+     */
+    private function buildCheckoutData(string $userId, array $cart): array
+    {
+        $currency = Currency::where('isActive', 1)->first();
+        $currencyData = [
+            'symbol' => $currency->symbol ?? '₹',
+            'symbolAtRight' => (bool) ($currency->symbolAtRight ?? false),
+            'decimal_degits' => (int) ($currency->decimal_degits ?? 2),
+            'code' => $currency->code ?? 'INR',
+        ];
+
+        $docNames = [
+            'AdminCommission', 'razorpaySettings', 'CODSettings', 'stripeSettings', 'paypalSettings',
+            'walletSettings', 'payFastSettings', 'payStack', 'flutterWave', 'MercadoPago',
+            'xendit_settings', 'midtrans_settings', 'orange_money_settings',
+        ];
+        $settings = [];
+        foreach ($docNames as $doc) {
+            $settings[$doc] = Setting::getByDocument($doc) ?: [];
+        }
+
+        $userCountry = $this->getUserCountryFromTimezone();
+        $taxSetting = Tax::where('country', $userCountry)->where('enable', true)->get()
+            ->map(function ($t) {
+                return [
+                    'country' => $t->country,
+                    'enable' => $t->enable,
+                    'id' => $t->id,
+                    'tax' => $t->tax,
+                    'title' => $t->title,
+                    'type' => $t->type,
+                ];
+            })->toArray();
+
+        $notifications = ['order_placed' => [], 'schedule_order' => []];
+        foreach (DynamicNotification::all() as $n) {
+            if ($n->type === 'order_placed') {
+                $notifications['order_placed'] = ['subject' => $n->subject ?? '', 'message' => $n->message ?? ''];
+            } elseif ($n->type === 'schedule_order') {
+                $notifications['schedule_order'] = ['subject' => $n->subject ?? '', 'message' => $n->message ?? ''];
+            }
+        }
+
+        $idOrder = 'ORD' . strtoupper(uniqid());
+
+        $userDetails = $this->getCheckoutUserDetails($userId);
+        $vendorId = $cart['restaurant_id'] ?? $cart['vendor_id'] ?? null;
+        $vendorDetails = $vendorId ? $this->getCheckoutVendorDetails($vendorId) : null;
+        $vendorUser = null;
+        if ($vendorDetails && !empty($vendorDetails['author'])) {
+            $vendorUser = $this->getVendorUserForCheckout($vendorDetails['author']);
+        }
+
+        return [
+            'currency' => $currencyData,
+            'settings' => $settings,
+            'taxSetting' => $taxSetting,
+            'notifications' => $notifications,
+            'id_order' => $idOrder,
+            'user' => $userDetails,
+            'vendor' => $vendorDetails,
+            'vendorUser' => $vendorUser,
+            'userCountry' => $userCountry,
+        ];
+    }
+
+    private function getUserCountryFromTimezone(): string
+    {
+        try {
+            $tz = date_default_timezone_get();
+            $city = explode('/', $tz)[1] ?? 'Asia';
+            $map = ['Kolkata' => 'IN', 'Delhi' => 'IN', 'Mumbai' => 'IN', 'Asia' => 'IN', 'Chennai' => 'IN'];
+            return $map[$city] ?? 'IN';
+        } catch (\Throwable $e) {
+            return 'IN';
+        }
+    }
+
+    private function getCheckoutUserDetails(string $userId): array
+    {
+        $email = Auth::user()->email ?? '';
+        $vendorUser = VendorUsers::where('id', $userId)->orWhere('email', $email)->first();
+        if ($vendorUser) {
+            $shipping = $vendorUser->shippingAddress ?? null;
+            if (is_string($shipping)) {
+                $shipping = json_decode($shipping, true) ?: [];
+            }
+            $shipping = is_array($shipping) ? $shipping : [];
+            return [
+                'id' => (string) ($vendorUser->id ?? $userId),
+                'firstName' => (string) ($vendorUser->firstName ?? $vendorUser->first_name ?? explode(' ', $vendorUser->name ?? '')[0] ?? ''),
+                'lastName' => (string) ($vendorUser->lastName ?? $vendorUser->last_name ?? ''),
+                'email' => (string) ($vendorUser->email ?? ''),
+                'phoneNumber' => (string) ($vendorUser->phoneNumber ?? $vendorUser->phone ?? ''),
+                'shippingAddress' => $shipping,
+                'wallet_amount' => (float) ($vendorUser->wallet_amount ?? 0),
+                'fcmToken' => (string) ($vendorUser->fcmToken ?? ''),
+            ];
+        }
+        $u = Auth::user();
+        $addr = [];
+
+        // Prefer JSON shippingAddress on normal users too (same structure as VendorUsers)
+        if (property_exists($u, 'shippingAddress') || isset($u->shippingAddress)) {
+            $raw = $u->shippingAddress;
+            if (is_string($raw) && $raw !== '') {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    $addr = $decoded;
+                }
+            } elseif (is_array($raw)) {
+                $addr = $raw;
+            }
+        }
+
+        // Fallback: single legacy address column
+        if (empty($addr) && !empty($u->address ?? '')) {
+            $addr = [[
+                'id'       => '1',
+                'address'  => $u->address,
+                'locality' => $u->address,
+                'landmark' => '',
+                'location' => ['latitude' => 0, 'longitude' => 0],
+                'isDefault' => true,
+            ]];
+        }
+
+        $name = $u->name ?? '';
+        $parts = explode(' ', $name, 2);
+
+        return [
+            'id' => (string) ($u->id ?? $userId),
+            'firstName' => $parts[0] ?? '',
+            'lastName' => $parts[1] ?? '',
+            'email' => $u->email ?? '',
+            'phoneNumber' => $u->phone ?? '',
+            'shippingAddress' => $addr,
+            'wallet_amount' => (float) ($u->wallet_amount ?? 0),
+            'fcmToken' => '',
+        ];
+    }
+
+    private function getCheckoutVendorDetails(string $vendorId): ?array
+    {
+        $v = Vendor::find($vendorId);
+        if (!$v) {
+            return null;
+        }
+        $data = $v->toArray();
+        $adminCommission = Setting::getByDocument('AdminCommission') ?: [];
+        if (!empty($v->adminCommission)) {
+            $data['adminCommission'] = is_array($v->adminCommission) ? $v->adminCommission : json_decode($v->adminCommission, true);
+        } else {
+            $data['adminCommission'] = $adminCommission;
+        }
+        return $data;
+    }
+
+    private function getVendorUserForCheckout(string $authorId): ?array
+    {
+        $v = VendorUsers::find($authorId);
+        if ($v) {
+            return [
+                'id' => $v->id ?? $authorId,
+                'firstName' => $v->firstName ?? $v->first_name ?? '',
+                'lastName' => $v->lastName ?? $v->last_name ?? '',
+                'email' => $v->email ?? '',
+            ];
+        }
+        $u = User::find($authorId);
+        if ($u) {
+            $name = $u->name ?? '';
+            $parts = explode(' ', $name, 2);
+            return [
+                'id' => (string) $u->id,
+                'firstName' => $parts[0] ?? '',
+                'lastName' => $parts[1] ?? '',
+                'email' => $u->email ?? '',
+            ];
+        }
+        return null;
     }
     /**
      * Write code on Method
@@ -1019,25 +1263,93 @@ class CheckoutController extends Controller
         ];
     }
 
-    // /**
-    //  * Place order directly for COD payments
-    //  */
-    // private function placeOrderDirectly($cart)
-    // {
-    //     try {
-    //         // Set payment status as successful for COD
-    //         $cart['payment_status'] = true;
-    //         Session::put('cart', $cart);
-    //         Session::put('success', 'Order placed successfully! Please pay on delivery.');
-    //         Session::save();
+    /**
+     * Validate coupon by code (MySQL). Returns JSON for checkout view.
+     */
+    public function validateCoupon(Request $request)
+    {
+        $code = trim((string) $request->input('code', ''));
+        $vendorId = $request->input('vendor_id');
+        if ($code === '') {
+            return response()->json(['valid' => false, 'message' => 'Coupon code is required']);
+        }
+        $coupon = Coupon::where('code', $code)->where('isEnabled', 1)->where(function ($q) {
+            $q->whereNull('expiresAt')->orWhere('expiresAt', '>=', now());
+        })->first();
+        if (!$coupon) {
+            return response()->json(['valid' => false, 'message' => 'Coupon is not valid']);
+        }
+        $itemValue = (float) ($coupon->item_value ?? 0);
+        return response()->json([
+            'valid' => true,
+            'coupon_id' => $coupon->id,
+            'discount' => $coupon->discount ?? 0,
+            'discountType' => $coupon->discountType ?? 'Fixed',
+            'item_value' => $itemValue,
+        ]);
+    }
 
-    //         // Here you can add any additional order processing logic
-    //         // For example, creating order in database, sending notifications, etc.
+    /**
+     * Place order (MySQL). Saves to restaurant_orders and optionally updates wallet; returns JSON.
+     */
+    public function placeOrder(Request $request)
+    {
+        $payload = $request->input('order_json') ?: $request->all();
+        if (is_string($payload)) {
+            $payload = json_decode($payload, true) ?: [];
+        }
+        $idOrder = $payload['id'] ?? ('ORD' . strtoupper(uniqid()));
+        $authorID = $payload['authorID'] ?? (string) Auth::id();
+        $vendorID = $payload['vendorID'] ?? $payload['vendor_id'] ?? null;
+        if (!$vendorID) {
+            return response()->json(['success' => false, 'message' => 'Vendor is required'], 422);
+        }
+        $order = [
+            'id' => $idOrder,
+            'authorID' => $authorID,
+            'vendorID' => $vendorID,
+            'status' => $payload['status'] ?? 'Order Placed',
+            'takeAway' => !empty($payload['take_away']) ? 1 : 0,
+            'deliveryCharge' => (float) ($payload['deliveryCharge'] ?? 0),
+            'discount' => (float) ($payload['discount'] ?? 0),
+            'couponCode' => $payload['couponCode'] ?? null,
+            'couponId' => $payload['couponId'] ?? null,
+            'tip_amount' => (float) ($payload['tip_amount'] ?? 0),
+            'adminCommission' => $payload['adminCommission'] ?? 0,
+            'adminCommissionType' => $payload['adminCommissionType'] ?? 'Fixed',
+            'payment_method' => $payload['payment_method'] ?? 'cod',
+            'notes' => $payload['notes'] ?? null,
+            'scheduleTime' => isset($payload['scheduleTime']) && $payload['scheduleTime'] ? $payload['scheduleTime'] : null,
+            'createdAt' => now(),
+            'toPayAmount' => (float) ($payload['toPayAmount'] ?? $payload['total_pay'] ?? 0),
+            'ToPay' => (float) ($payload['toPayAmount'] ?? $payload['total_pay'] ?? 0),
+        ];
+        $order['address'] = $payload['address'] ?? null;
+        $order['author'] = $payload['author'] ?? null;
+        $order['vendor'] = $payload['vendor'] ?? null;
+        $order['products'] = $payload['products'] ?? [];
+        $order['taxSetting'] = $payload['taxSetting'] ?? [];
+        $order['specialDiscount'] = $payload['specialDiscount'] ?? null;
 
-    //         return true;
-    //     } catch (\Exception $e) {
-    //         Log::error('Error placing COD order: ' . $e->getMessage());
-    //         return false;
-    //     }
-    // }
+        try {
+            restaurant_orders::create($order);
+        } catch (\Throwable $e) {
+            \Log::error('Checkout placeOrder error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'Failed to save order'], 500);
+        }
+
+        if (($payload['payment_method'] ?? '') === 'wallet' && isset($payload['total_pay'])) {
+            $totalPay = (float) $payload['total_pay'];
+            $user = VendorUsers::where('id', $authorID)->orWhere('email', Auth::user()->email)->first();
+            if (!$user) {
+                $user = User::find($authorID) ?? Auth::user();
+            }
+            if ($user && isset($user->wallet_amount)) {
+                $newWallet = max(0, (float) $user->wallet_amount - $totalPay);
+                $user->update(['wallet_amount' => $newWallet]);
+            }
+        }
+
+        return response()->json(['success' => true, 'order_id' => $idOrder]);
+    }
 }

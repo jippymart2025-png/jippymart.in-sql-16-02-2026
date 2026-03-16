@@ -97,7 +97,7 @@
                         // Use failproof status logic
                         var status = '{{ trans('lang.closed') }}';
                         var statusclass = "closed";
-                        
+
                         if (window.restaurantStatusManager) {
                             const workingHours = val.workingHours || [];
                             const isOpen = val.isOpen !== undefined ? val.isOpen : null;
@@ -140,7 +140,8 @@
                             }
                         }
                         var vendor_id_single = val.id;
-                        var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+                        // var view_vendor_details = "/restaurant/" + val.id + "/" + val.restaurant_slug + "/" + val.zone_slug;
+                        var view_vendor_details = "/restaurant/" + val.zone_slug + "/" + val.restaurant_slug
                         count++;
                         html = html + '<div class="col-md-3 pb-3"><div class="list-card bg-white h-100 rounded overflow-hidden position-relative shadow-sm"><div class="list-card-image">';
                         if (val.photo != "" && val.photo != null) {

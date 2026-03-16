@@ -1,8 +1,16 @@
 <?php
 namespace App\Http\Controllers;
+use App\Models\Currency;
+use App\Models\Setting;
+use App\Models\Vendor;
+use App\Models\VendorCategory;
+use App\Models\VendorProduct;
 use App\Models\VendorUsers;
+use App\Models\Zone;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Session;
 use Illuminate\Support\Facades\Storage;
 use Google\Client as Google_Client;
@@ -47,9 +55,177 @@ class ProductController extends Controller
         return view('products.detail', ['id' => $id, 'cart' => $cart]);
     }
 
+    /**
+     * Product list by category: data from MySQL (no Firebase).
+     */
     public function productList($type, $id)
     {
-        return view('products.list', ['type' => $type, 'id' => $id]);
+        $placeHolder = Setting::getByDocument('placeHolderImage') ?: [];
+        $placeholderImageSrc = $placeHolder['image'] ?? asset('img/placeholder.png');
+        $nearBy = Setting::getByDocument('RestaurantNearBy') ?: [];
+        $vendorNearBy = (int) ($nearBy['radios'] ?? 10);
+        $radiusUnit = $nearBy['distanceType'] ?? 'km';
+        if ($radiusUnit === 'miles') {
+            $vendorNearBy = (int) round($vendorNearBy * 1.60934);
+        }
+        $currency = Currency::where('isActive', 1)->first();
+        $zones = Zone::where('publish', 1)->get()->map(function ($z) {
+            return ['id' => $z->id, 'name' => $z->name, 'area' => $z->area ?? []];
+        });
+        $category = VendorCategory::find($id);
+        $categoryTitle = $category ? ($category->title ?? '') : '';
+        $initialData = [
+            'placeholderImageSrc' => $placeholderImageSrc,
+            'currentCurrency' => $currency ? $currency->symbol : '₹',
+            'currencyAtRight' => $currency ? (bool) $currency->symbolAtRight : false,
+            'decimal_degits' => $currency ? (int) ($currency->decimal_degits ?? 0) : 0,
+            'VendorNearBy' => $vendorNearBy,
+            'radiusUnit' => $radiusUnit,
+            'zones' => $zones,
+            'categoryTitle' => $categoryTitle,
+            'productListApiBase' => url('product-list-api'),
+            'homeApiBase' => url('home-api'),
+        ];
+        return view('products.list', ['type' => $type, 'id' => $id, 'initialData' => $initialData]);
+    }
+
+    /**
+     * API: Category title by id (for product list page).
+     */
+    public function getCategoryTitle(Request $request): JsonResponse
+    {
+        $id = $request->input('id');
+        if (!$id) {
+            return response()->json(['title' => '']);
+        }
+        $cat = VendorCategory::find($id);
+        return response()->json(['title' => $cat ? ($cat->title ?? '') : '']);
+    }
+
+    /**
+     * API: Categories with restaurant count in zone (for product list sidebar).
+     */
+    public function getCategoriesForList(Request $request): JsonResponse
+    {
+        $zoneId = $request->input('zone_id');
+        if (!$zoneId) {
+            return response()->json([]);
+        }
+        $categories = VendorCategory::where('publish', 1)->get();
+        $table = (new Vendor)->getTable();
+        $hasCategoryId = Schema::hasColumn($table, 'categoryID');
+        $hasCategoryIdCol = Schema::hasColumn($table, 'category_id');
+        $list = [];
+        foreach ($categories as $c) {
+            $count = 0;
+            $q = Vendor::where('publish', 1)->where('zoneID', $zoneId)->where('vType', 'restaurant');
+            if ($hasCategoryIdCol) {
+                $q->whereRaw('JSON_CONTAINS(category_id, ?)', ['"' . $c->id . '"']);
+            } elseif ($hasCategoryId) {
+                $q->whereRaw('JSON_CONTAINS(categoryID, ?)', ['"' . $c->id . '"']);
+            } else {
+                continue;
+            }
+            $count = $q->count();
+            $list[] = [
+                'id' => $c->id,
+                'title' => $c->title ?? '',
+                'photo' => $c->photo ?? '',
+                'restaurantCount' => $count,
+            ];
+        }
+        return response()->json($list);
+    }
+
+    /**
+     * API: Products in category for vendors in zone (with price info for list view).
+     */
+    public function getProductsForList(Request $request): JsonResponse
+    {
+        $categoryId = $request->input('category_id');
+        $zoneId = $request->input('zone_id');
+        $lat = $request->has('lat') ? (float) $request->input('lat') : null;
+        $lng = $request->has('lng') ? (float) $request->input('lng') : null;
+        $radiusKm = $request->has('radius_km') ? (float) $request->input('radius_km') : null;
+        if (!$categoryId || !$zoneId) {
+            return response()->json(['vendors' => [], 'products' => [], 'category_title' => '']);
+        }
+        $vendorQuery = Vendor::where('publish', 1)->where('zoneID', $zoneId)->where('vType', 'restaurant');
+        $vendors = $vendorQuery->get();
+        $vendorIds = [];
+        foreach ($vendors as $v) {
+            if ($lat !== null && $lng !== null && $v->latitude !== null && $v->longitude !== null && $radiusKm > 0) {
+                $d = $this->haversineKmProductList($lat, $lng, (float) $v->latitude, (float) $v->longitude);
+                if ($d <= $radiusKm) {
+                    $vendorIds[] = $v->id;
+                }
+            } else {
+                $vendorIds[] = $v->id;
+            }
+        }
+        if (empty($vendorIds)) {
+            return response()->json(['vendors' => [], 'products' => [], 'category_title' => '']);
+        }
+        $category = VendorCategory::find($categoryId);
+        $categoryTitle = $category ? ($category->title ?? '') : '';
+        $products = VendorProduct::where('publish', 1)
+            ->where('categoryID', $categoryId)
+            ->whereIn('vendorID', $vendorIds)
+            ->get();
+        $list = [];
+        foreach ($products as $p) {
+            $price = (float) ($p->price ?? 0);
+            $disPrice = (float) ($p->disPrice ?? 0);
+            $min = $price;
+            $max = $price;
+            $attrs = $p->item_attribute;
+            if (is_array($attrs) && !empty($attrs['variants'])) {
+                $prices = array_map(function ($v) {
+                    return (float) ($v['variant_price'] ?? 0);
+                }, $attrs['variants']);
+                $prices = array_filter($prices);
+                if (!empty($prices)) {
+                    $min = min($prices);
+                    $max = max($prices);
+                }
+            }
+            if ($disPrice > 0 && $disPrice < $min) {
+                $min = $disPrice;
+            }
+            $list[] = [
+                'id' => $p->id,
+                'vendorID' => $p->vendorID,
+                'name' => $p->name ?? '',
+                'description' => $p->description ?? '',
+                'photo' => $p->photo ?? '',
+                'price' => $price,
+                'disPrice' => $disPrice,
+                'veg' => (bool) ($p->veg ?? false),
+                'item_attribute' => $p->item_attribute,
+                'reviewsSum' => $p->reviewsSum ?? 0,
+                'reviewsCount' => $p->reviewsCount ?? 0,
+                'stock' => $p->quantity ?? null,
+                'categoryName' => $p->categoryTitle ?? '',
+                'price_info' => [
+                    'price' => $price,
+                    'dis_price' => $disPrice,
+                    'min' => $min,
+                    'max' => $max,
+                ],
+            ];
+        }
+        return response()->json(['vendors' => $vendorIds, 'products' => $list, 'category_title' => $categoryTitle]);
+    }
+
+    private function haversineKmProductList(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $R = 6371;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+        $a = sin($dLat / 2) * sin($dLat / 2)
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) * sin($dLon / 2);
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+        return round($R * $c, 2);
     }
     public function cart()
     {

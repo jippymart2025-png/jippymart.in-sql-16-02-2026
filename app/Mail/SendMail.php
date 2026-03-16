@@ -31,6 +31,7 @@ class SendMail extends Mailable
     {
         return new Envelope(
             subject: 'Contact Form Message from ' . $this->data['name'],
+            replyTo: [$this->email],
         );
     }
 

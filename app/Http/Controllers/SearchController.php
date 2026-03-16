@@ -2,47 +2,52 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Services\FirebaseService;
 use App\Services\RateLimitService;
+use App\Services\SearchService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class SearchController extends Controller
 {
-    protected $firebaseService;
+    protected $searchService;
     protected $rateLimitService;
 
-    /**
-     * Create a new controller instance.
-     *
-     * @return void
-     */
-    public function __construct(FirebaseService $firebaseService, RateLimitService $rateLimitService)
+    public function __construct(SearchService $searchService, RateLimitService $rateLimitService)
     {
-        $this->firebaseService = $firebaseService;
+        $this->searchService = $searchService;
         $this->rateLimitService = $rateLimitService;
-        
-        // Only apply location check for web routes, not API routes
+
         if (!request()->is('api/*') && !isset($_COOKIE['address_name'])) {
             \Redirect::to('set-location')->send();
         }
     }
 
     /**
-     * Show the application dashboard.
-     *
-     * @return \Illuminate\Contracts\Support\Renderable
+     * Show the search page.
      */
     public function index()
     {
-        return view('search.search');
+        $initialData = [
+            'placeHolderImage' => \App\Models\Setting::getByDocument('placeHolderImage') ?: [],
+            'currency' => null,
+            'globalSettings' => \App\Models\Setting::getByDocument('globalSettings') ?: [],
+            'zones' => \App\Models\Zone::where('publish', 1)->get()->map(function ($z) {
+                return ['id' => $z->id, 'name' => $z->name, 'area' => $z->area];
+            })->toArray(),
+        ];
+        $currency = \App\Models\Currency::where('isActive', 1)->first();
+        if ($currency) {
+            $initialData['currency'] = [
+                'symbol' => $currency->symbol ?? '₹',
+                'symbolAtRight' => (bool) $currency->symbolAtRight,
+                'decimal_degits' => (int) ($currency->decimal_degits ?? 0),
+            ];
+        }
+        return view('search.search', ['searchInitialData' => $initialData]);
     }
 
     /**
-     * Search categories API endpoint with rate limiting and fallbacks
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Search categories API (MySQL: mart_categories).
      */
     public function searchCategories(Request $request): JsonResponse
     {
@@ -50,21 +55,17 @@ class SearchController extends Controller
         $clientIp = $request->ip();
         $userAgent = $request->userAgent();
         $rateLimitKey = 'search_' . md5($clientIp . $userAgent);
-        
+
         try {
-            // Rate limiting check
-            if (!$this->rateLimitService->isAllowed($rateLimitKey, 60, 60)) { // 60 requests per minute
-                $rateLimitInfo = $this->rateLimitService->getInfo($rateLimitKey, 60);
-                
+            if (!$this->rateLimitService->isAllowed($rateLimitKey, 60, 60)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Rate limit exceeded. Please try again later.',
-                    'rate_limit' => $rateLimitInfo,
+                    'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60),
                     'retry_after' => 60
                 ], 429);
             }
-            
-            // Validate request parameters
+
             $request->validate([
                 'q' => 'nullable|string|max:100',
                 'page' => 'nullable|integer|min:1|max:100',
@@ -72,19 +73,15 @@ class SearchController extends Controller
             ]);
 
             $searchTerm = $request->input('q', '');
-            $page = $request->input('page', 1);
-            $limit = $request->input('limit', 20);
-            
-            // Calculate offset for pagination
+            $page = (int) $request->input('page', 1);
+            $limit = (int) $request->input('limit', 20);
             $offset = ($page - 1) * $limit;
 
-            // Search categories using Firebase service
-            $result = $this->firebaseService->searchCategories($searchTerm, $limit, $offset);
-            
-            $responseTime = round((microtime(true) - $startTime) * 1000, 2);
-            $rateLimitInfo = $this->rateLimitService->getInfo($rateLimitKey, 60);
+            $result = $this->searchService->searchCategories($searchTerm, $limit, $offset);
 
-            $response = [
+            $responseTime = round((microtime(true) - $startTime) * 1000, 2);
+
+            return response()->json([
                 'success' => true,
                 'message' => 'Categories retrieved successfully',
                 'data' => $result['data'],
@@ -96,16 +93,8 @@ class SearchController extends Controller
                 ],
                 'search_term' => $searchTerm,
                 'response_time_ms' => $responseTime,
-                'rate_limit' => $rateLimitInfo
-            ];
-            
-            // Add fallback indicator if using fallback data
-            if (isset($result['fallback']) && $result['fallback']) {
-                $response['fallback'] = true;
-                $response['message'] = 'Categories retrieved from fallback data';
-            }
-
-            return response()->json($response, 200);
+                'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60)
+            ], 200);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -115,199 +104,120 @@ class SearchController extends Controller
                 'response_time_ms' => round((microtime(true) - $startTime) * 1000, 2)
             ], 422);
         } catch (\Exception $e) {
-            \Log::error('Category search error: ' . $e->getMessage(), [
-                'search_term' => $searchTerm ?? '',
-                'page' => $page ?? 1,
-                'limit' => $limit ?? 20,
-                'client_ip' => $clientIp,
-                'user_agent' => $userAgent
-            ]);
-            
-            // Return fallback data even on errors
-            $fallbackResult = $this->getFallbackResponse($searchTerm ?? '', $limit ?? 20, $offset ?? 0);
-            
+            \Log::error('Category search error: ' . $e->getMessage());
+            $fallback = $this->getFallbackResponse($searchTerm ?? '', $limit ?? 20, $offset ?? 0);
             return response()->json([
                 'success' => true,
                 'message' => 'Categories retrieved from fallback data due to service error',
-                'data' => $fallbackResult['data'],
-                'pagination' => $fallbackResult['pagination'],
+                'data' => $fallback['data'],
+                'pagination' => $fallback['pagination'],
                 'search_term' => $searchTerm ?? '',
                 'fallback' => true,
                 'response_time_ms' => round((microtime(true) - $startTime) * 1000, 2)
-            ], 200); // Return 200 with fallback data instead of 500
+            ], 200);
         }
     }
-    
-    /**
-     * Get fallback response when all else fails
-     *
-     * @param string $searchTerm
-     * @param int $limit
-     * @param int $offset
-     * @return array
-     */
+
     private function getFallbackResponse(string $searchTerm, int $limit, int $offset): array
     {
         $fallbackData = [
-            [
-                'id' => 'fallback_1',
-                'title' => 'Groceries',
-                'description' => 'Fresh groceries and daily essentials',
-                'photo' => '/img/pro1.jpg',
-                'section' => 'Grocery & Kitchen',
-                'category_order' => 1,
-                'section_order' => 1,
-                'show_in_homepage' => true
-            ],
-            [
-                'id' => 'fallback_2',
-                'title' => 'Medicine',
-                'description' => 'Health and wellness products',
-                'photo' => '/img/pro2.jpg',
-                'section' => 'Pharmacy & Health',
-                'category_order' => 2,
-                'section_order' => 2,
-                'show_in_homepage' => true
-            ],
-            [
-                'id' => 'fallback_3',
-                'title' => 'Pet Care',
-                'description' => 'Pet supplies and care products',
-                'photo' => '/img/pro3.jpg',
-                'section' => 'Pet Care',
-                'category_order' => 3,
-                'section_order' => 3,
-                'show_in_homepage' => true
-            ]
+            ['id' => 'fallback_1', 'title' => 'Groceries', 'description' => 'Fresh groceries and daily essentials', 'photo' => '/img/pro1.jpg', 'section' => 'Grocery & Kitchen', 'category_order' => 1, 'section_order' => 1, 'show_in_homepage' => true],
+            ['id' => 'fallback_2', 'title' => 'Medicine', 'description' => 'Health and wellness products', 'photo' => '/img/pro2.jpg', 'section' => 'Pharmacy & Health', 'category_order' => 2, 'section_order' => 2, 'show_in_homepage' => true],
+            ['id' => 'fallback_3', 'title' => 'Pet Care', 'description' => 'Pet supplies and care products', 'photo' => '/img/pro3.jpg', 'section' => 'Pet Care', 'category_order' => 3, 'section_order' => 3, 'show_in_homepage' => true]
         ];
-        
-        // Filter by search term if provided
         if (!empty($searchTerm)) {
             $searchTerm = strtolower(trim($searchTerm));
-            $fallbackData = array_filter($fallbackData, function($category) use ($searchTerm) {
-                $title = strtolower($category['title'] ?? '');
-                $description = strtolower($category['description'] ?? '');
-                return strpos($title, $searchTerm) !== false || strpos($description, $searchTerm) !== false;
-            });
+            $fallbackData = array_values(array_filter($fallbackData, function ($c) use ($searchTerm) {
+                $t = strtolower($c['title'] ?? '');
+                $d = strtolower($c['description'] ?? '');
+                return strpos($t, $searchTerm) !== false || strpos($d, $searchTerm) !== false;
+            }));
         }
-        
-        $totalCount = count($fallbackData);
-        $paginatedResults = array_slice($fallbackData, $offset, $limit);
-        
+        $total = count($fallbackData);
+        $data = array_slice($fallbackData, $offset, $limit);
         return [
-            'data' => $paginatedResults,
+            'data' => $data,
             'pagination' => [
-                'current_page' => floor($offset / $limit) + 1,
+                'current_page' => $offset ? (int) floor($offset / $limit) + 1 : 1,
                 'per_page' => $limit,
-                'total' => $totalCount,
-                'has_more' => ($offset + $limit) < $totalCount
+                'total' => $total,
+                'has_more' => ($offset + $limit) < $total
             ]
         ];
     }
 
     /**
-     * Get all published categories for homepage
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Get published categories (MySQL: mart_categories).
      */
     public function getPublishedCategories(Request $request): JsonResponse
     {
         try {
-            // Validate request parameters
-            $request->validate([
-                'limit' => 'nullable|integer|min:1|max:100'
-            ]);
-
-            $limit = $request->input('limit', 50);
-
-            // Get published categories using Firebase service
-            $categories = $this->firebaseService->getPublishedCategories($limit);
-
+            $request->validate(['limit' => 'nullable|integer|min:1|max:100']);
+            $limit = (int) $request->input('limit', 50);
+            $categories = $this->searchService->getPublishedCategories($limit);
             return response()->json([
                 'success' => true,
                 'message' => 'Published categories retrieved successfully',
                 'data' => $categories,
                 'count' => count($categories)
             ], 200);
-
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed',
-                'errors' => $e->errors()
-            ], 422);
+            return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
             \Log::error('Published categories error: ' . $e->getMessage());
-            
-            return response()->json([
-                'success' => false,
-                'message' => 'An error occurred while fetching published categories',
-                'data' => []
-            ], 500);
+            return response()->json(['success' => false, 'message' => 'An error occurred', 'data' => []], 500);
         }
     }
-    
+
     /**
-     * Search mart items API endpoint with multiple filters
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Search mart items (MySQL: mart_items).
      */
     public function searchMartItems(Request $request): JsonResponse
     {
         $startTime = microtime(true);
-        $clientIp = $request->ip();
-        
-        // Rate limiting
-        $rateLimitKey = 'mart_items_search_' . md5($clientIp);
-        if (!$this->rateLimitService->isAllowed($rateLimitKey, 60, 60)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Rate limit exceeded. Please try again later.',
-                'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60)
-            ], 429);
-        }
-
-        // Validate request parameters
-        $request->validate([
-            'search' => 'nullable|string|max:100',
-            'category' => 'nullable|string|max:100',
-            'subcategory' => 'nullable|string|max:100',
-            'vendor' => 'nullable|string|max:100',
-            'min_price' => 'nullable|numeric|min:0',
-            'max_price' => 'nullable|numeric|min:0',
-            'veg' => 'nullable|boolean',
-            'isAvailable' => 'nullable|boolean',
-            'isBestSeller' => 'nullable|boolean',
-            'isFeature' => 'nullable|boolean',
-            'page' => 'nullable|integer|min:1',
-            'limit' => 'nullable|integer|min:1|max:100'
-        ]);
+        $rateLimitKey = 'mart_items_search_' . md5($request->ip());
 
         try {
-            // Build filters array
+            if (!$this->rateLimitService->isAllowed($rateLimitKey, 60, 60)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Rate limit exceeded.',
+                    'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60)
+                ], 429);
+            }
+
+            $request->validate([
+                'search' => 'nullable|string|max:100',
+                'category' => 'nullable|string|max:100',
+                'subcategory' => 'nullable|string|max:100',
+                'vendor' => 'nullable|string|max:100',
+                'min_price' => 'nullable|numeric|min:0',
+                'max_price' => 'nullable|numeric|min:0',
+                'veg' => 'nullable|boolean',
+                'isAvailable' => 'nullable|boolean',
+                'isBestSeller' => 'nullable|boolean',
+                'isFeature' => 'nullable|boolean',
+                'page' => 'nullable|integer|min:1',
+                'limit' => 'nullable|integer|min:1|max:100'
+            ]);
+
             $filters = [];
             if ($request->filled('search')) $filters['search'] = $request->search;
             if ($request->filled('category')) $filters['category'] = $request->category;
             if ($request->filled('subcategory')) $filters['subcategory'] = $request->subcategory;
             if ($request->filled('vendor')) $filters['vendor'] = $request->vendor;
-            if ($request->filled('min_price')) $filters['min_price'] = (float)$request->min_price;
-            if ($request->filled('max_price')) $filters['max_price'] = (float)$request->max_price;
-            if ($request->has('veg')) $filters['veg'] = (bool)$request->veg;
-            if ($request->has('isAvailable')) $filters['isAvailable'] = (bool)$request->isAvailable;
-            if ($request->has('isBestSeller')) $filters['isBestSeller'] = (bool)$request->isBestSeller;
-            if ($request->has('isFeature')) $filters['isFeature'] = (bool)$request->isFeature;
+            if ($request->filled('min_price')) $filters['min_price'] = (float) $request->min_price;
+            if ($request->filled('max_price')) $filters['max_price'] = (float) $request->max_price;
+            if ($request->has('veg')) $filters['veg'] = (bool) $request->veg;
+            if ($request->has('isAvailable')) $filters['isAvailable'] = (bool) $request->isAvailable;
+            if ($request->has('isBestSeller')) $filters['isBestSeller'] = (bool) $request->isBestSeller;
+            if ($request->has('isFeature')) $filters['isFeature'] = (bool) $request->isFeature;
 
-            $page = $request->get('page', 1);
-            $limit = $request->get('limit', 20);
+            $page = (int) $request->get('page', 1);
+            $limit = (int) $request->get('limit', 20);
             $offset = ($page - 1) * $limit;
 
-            // Search mart items
-            $result = $this->firebaseService->searchMartItems($filters, $limit, $offset);
-            
-            $responseTime = round((microtime(true) - $startTime) * 1000, 2);
-            $rateLimitInfo = $this->rateLimitService->getInfo($rateLimitKey, 60);
+            $result = $this->searchService->searchMartItems($filters, $limit, $offset);
 
             return response()->json([
                 'success' => true,
@@ -320,32 +230,20 @@ class SearchController extends Controller
                     'has_more' => $result['has_more']
                 ],
                 'filters_applied' => $result['filters_applied'],
-                'response_time_ms' => $responseTime,
-                'rate_limit' => $rateLimitInfo,
-                'fallback' => $result['fallback'] ?? false
+                'response_time_ms' => round((microtime(true) - $startTime) * 1000, 2),
+                'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60),
+                'fallback' => false
             ], 200);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed',
-                'errors' => $e->errors(),
-                'fallback' => true
-            ], 422);
+            return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
             \Log::error('Mart items search error: ' . $e->getMessage());
-            
-            // Return fallback data with 200 status for graceful degradation
             return response()->json([
                 'success' => true,
                 'message' => 'Mart items retrieved with fallback data',
                 'data' => $this->getFallbackMartItemsResponse($request),
-                'pagination' => [
-                    'current_page' => 1,
-                    'per_page' => 20,
-                    'total' => 0,
-                    'has_more' => false
-                ],
+                'pagination' => ['current_page' => 1, 'per_page' => 20, 'total' => 0, 'has_more' => false],
                 'filters_applied' => [],
                 'fallback' => true
             ], 200);
@@ -353,59 +251,40 @@ class SearchController extends Controller
     }
 
     /**
-     * Get featured mart items (best sellers, trending, etc.)
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Get featured mart items (MySQL).
      */
     public function getFeaturedMartItems(Request $request): JsonResponse
     {
         $startTime = microtime(true);
-        $clientIp = $request->ip();
-        
-        // Rate limiting
-        $rateLimitKey = 'featured_items_' . md5($clientIp);
-        if (!$this->rateLimitService->isAllowed($rateLimitKey, 30, 60)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Rate limit exceeded. Please try again later.',
-                'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60)
-            ], 429);
-        }
-
-        $request->validate([
-            'type' => 'nullable|string|in:best_seller,trending,featured,new,spotlight',
-            'limit' => 'nullable|integer|min:1|max:50'
-        ]);
+        $rateLimitKey = 'featured_items_' . md5($request->ip());
 
         try {
-            $type = $request->get('type', 'featured');
-            $limit = $request->get('limit', 20);
-            
-            // Build filters based on type
-            $filters = ['isAvailable' => true];
-            switch ($type) {
-                case 'best_seller':
-                    $filters['isBestSeller'] = true;
-                    break;
-                case 'trending':
-                    $filters['isTrending'] = true;
-                    break;
-                case 'featured':
-                    $filters['isFeature'] = true;
-                    break;
-                case 'new':
-                    $filters['isNew'] = true;
-                    break;
-                case 'spotlight':
-                    $filters['isSpotlight'] = true;
-                    break;
+            if (!$this->rateLimitService->isAllowed($rateLimitKey, 30, 60)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Rate limit exceeded.',
+                    'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60)
+                ], 429);
             }
 
-            $result = $this->firebaseService->searchMartItems($filters, $limit, 0);
-            
-            $responseTime = round((microtime(true) - $startTime) * 1000, 2);
-            $rateLimitInfo = $this->rateLimitService->getInfo($rateLimitKey, 60);
+            $request->validate([
+                'type' => 'nullable|string|in:best_seller,trending,featured,new,spotlight',
+                'limit' => 'nullable|integer|min:1|max:50'
+            ]);
+
+            $type = $request->get('type', 'featured');
+            $limit = (int) $request->get('limit', 20);
+            $filters = ['isAvailable' => true];
+
+            switch ($type) {
+                case 'best_seller': $filters['isBestSeller'] = true; break;
+                case 'trending': $filters['isTrending'] = true; break;
+                case 'featured': $filters['isFeature'] = true; break;
+                case 'new': $filters['isNew'] = true; break;
+                case 'spotlight': $filters['isSpotlight'] = true; break;
+            }
+
+            $result = $this->searchService->searchMartItems($filters, $limit, 0);
 
             return response()->json([
                 'success' => true,
@@ -413,14 +292,13 @@ class SearchController extends Controller
                 'data' => $result['data'],
                 'type' => $type,
                 'count' => count($result['data']),
-                'response_time_ms' => $responseTime,
-                'rate_limit' => $rateLimitInfo,
-                'fallback' => $result['fallback'] ?? false
+                'response_time_ms' => round((microtime(true) - $startTime) * 1000, 2),
+                'rate_limit' => $this->rateLimitService->getInfo($rateLimitKey, 60),
+                'fallback' => false
             ], 200);
 
         } catch (\Exception $e) {
             \Log::error('Featured items error: ' . $e->getMessage());
-            
             return response()->json([
                 'success' => true,
                 'message' => 'Featured items retrieved with fallback data',
@@ -432,9 +310,6 @@ class SearchController extends Controller
         }
     }
 
-    /**
-     * Get fallback mart items response
-     */
     private function getFallbackMartItemsResponse(Request $request): array
     {
         return [
@@ -457,81 +332,26 @@ class SearchController extends Controller
     }
 
     /**
-     * Health check endpoint for monitoring
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Health check (MySQL connectivity).
      */
     public function healthCheck(Request $request): JsonResponse
     {
         $startTime = microtime(true);
-        $circuitBreakerStatus = null;
-        
         try {
-            // Test Firestore connection
-            $firestoreStatus = 'unknown';
-            
-            // Use reflection to access circuit breaker
-            $reflection = new \ReflectionClass($this->firebaseService);
-            $circuitBreakerProperty = $reflection->getProperty('circuitBreaker');
-            $circuitBreakerProperty->setAccessible(true);
-            $circuitBreaker = $circuitBreakerProperty->getValue($this->firebaseService);
-            $circuitBreakerStatus = $circuitBreaker->getStatus('firestore');
-            
-            // Use reflection to access firestore
-            $firestoreProperty = $reflection->getProperty('firestore');
-            $firestoreProperty->setAccessible(true);
-            $firestore = $firestoreProperty->getValue($this->firebaseService);
-            
-            if ($firestore) {
-                // Try a simple query
-                $testQuery = $firestore->collection('mart_categories')->limit(1)->documents();
-                $firestoreStatus = 'healthy';
-            } else {
-                $firestoreStatus = 'unavailable';
-            }
-            
-            $responseTime = round((microtime(true) - $startTime) * 1000, 2);
-            
-            return response()->json([
-                'status' => 'healthy',
-                'timestamp' => now()->toISOString(),
-                'services' => [
-                    'firestore' => $firestoreStatus,
-                    'circuit_breaker' => $circuitBreakerStatus
-                ],
-                'response_time_ms' => $responseTime,
-                'version' => '1.0.0'
-            ], 200);
-            
+            \App\Models\MartCategory::limit(1)->count();
+            $dbStatus = 'healthy';
         } catch (\Exception $e) {
-            $responseTime = round((microtime(true) - $startTime) * 1000, 2);
-            
-            // Try to get circuit breaker status even on error
-            if (!$circuitBreakerStatus) {
-                try {
-                    $reflection = new \ReflectionClass($this->firebaseService);
-                    $circuitBreakerProperty = $reflection->getProperty('circuitBreaker');
-                    $circuitBreakerProperty->setAccessible(true);
-                    $circuitBreaker = $circuitBreakerProperty->getValue($this->firebaseService);
-                    $circuitBreakerStatus = $circuitBreaker->getStatus('firestore');
-                } catch (\Exception $cbError) {
-                    $circuitBreakerStatus = ['state' => 'unknown', 'error' => $cbError->getMessage()];
-                }
-            }
-            
-            return response()->json([
-                'status' => 'degraded',
-                'timestamp' => now()->toISOString(),
-                'services' => [
-                    'firestore' => 'unhealthy',
-                    'circuit_breaker' => $circuitBreakerStatus
-                ],
-                'error' => $e->getMessage(),
-                'response_time_ms' => $responseTime,
-                'version' => '1.0.0'
-            ], 200); // Return 200 but with degraded status
+            $dbStatus = 'unhealthy';
         }
+        $responseTime = round((microtime(true) - $startTime) * 1000, 2);
+        return response()->json([
+            'status' => $dbStatus === 'healthy' ? 'healthy' : 'degraded',
+            'timestamp' => now()->toISOString(),
+            'services' => [
+                'database' => $dbStatus,
+            ],
+            'response_time_ms' => $responseTime,
+            'version' => '1.0.0'
+        ], 200);
     }
-
 }

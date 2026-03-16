@@ -1,9 +1,9 @@
 <!-- Navbar -->
-<header class="fixed z-40 w-full text-sm bg-gradient-to-b from-[#E8F8DB] to-white"
+<header class="fixed z-40 w-full text-sm bg-gradient-to-b from-[#E8F8DB] to-white overflow-visible"
         x-data="{ mobileMenu: false, cartOpen: false }">
 
-    <div class="sm:w-[90%] mx-auto w-full px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between items-center py-4">
+    <div class="sm:w-[90%] mx-auto w-full px-4 sm:px-6 lg:px-8 overflow-visible">
+        <div class="flex justify-between items-center py-4 overflow-visible">
 
             <!-- Left section -->
             <div class="flex items-center space-x-4">
@@ -19,110 +19,105 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
                 </svg>
                 <span id="current-location-text" class="text-gray-600 font-medium cursor-pointer hover:text-[#007F73]" onclick="editLocationInPlace()">Loading location...</span>
-                <!-- <input type="text"
-                       id="mart-location-input"
-                       class="location-input border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[#007F73] focus:border-[#007F73]"
-                       placeholder="Enter your location"
-                       onchange="handleMartLocationChange()"
-                       onkeypress="if(event.key==='Enter') handleMartLocationChange()"
-                       onblur="handleMartLocationChange()"
-                       style="min-width: 200px;"> -->
-                <!-- <button onclick="getCurrentLocationForMart()"
-                        class="bg-[#007F73] text-white px-3 py-1 rounded-md text-xs hover:bg-[#005f56] transition-colors hidden"
-                        id="location-pin-btn"
-                        title="Use current location">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
-                    </svg>
-                </button>
-                <button onclick="cancelLocationEdit()"
-                        class="bg-gray-500 text-white px-3 py-1 rounded-md text-xs hover:bg-gray-600 transition-colors hidden"
-                        id="location-cancel-btn"
-                        title="Cancel">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button> -->
             </div>
             </div>
 
 
             <!-- Right section -->
-            <div class="hidden md:flex  items-center space-x-6 text-sm text-gray-600 font-semibold">
+            <div class="hidden md:flex items-center space-x-6 text-sm text-gray-600 font-semibold overflow-visible">
 
-             <!-- Functional Search bar with animated rotating placeholder -->
-             <div class="flex-1 mx-6 hidden md:block"
+             <!-- Google-style search bar with autocomplete -->
+             <div class="flex-1 max-w-xl mx-6 hidden md:block relative overflow-visible"
                  x-data="{
-        items: [
-          'milk','bread','cheese slices','butter','biscuits','apples','oranges',
-          'sweets','beverages','chocolate','chips','cookies','candies',
-          'grains','juices','juice mix','juice concentrates','rice',
-          'pasta','sauces','seasonings','spices','syrups'
-        ],
-        index: 0,
+        suggestions: ['milk','bread','cheese slices','butter','biscuits','apples','oranges','sweets','beverages','chocolate','chips','cookies','candies','grains','juices','juice mix','juice concentrates','rice','pasta','sauces','seasonings','spices','syrups'],
         searchQuery: '',
         isSearching: false,
-        init() {
-            setInterval(() => {
-                this.index = (this.index + 1) % this.items.length;
-            }, 5000);
+        showDropdown: false,
+        highlightedIndex: -1,
+        get filteredSuggestions() {
+            const q = this.searchQuery.trim().toLowerCase();
+            if (!q) return [];
+            return this.suggestions.filter(s => s.toLowerCase().includes(q)).slice(0, 8);
         },
-        performSearch() {
-            if (this.searchQuery.trim()) {
+        performSearch(query) {
+            const q = (typeof query === 'string' ? query : this.searchQuery).trim();
+            if (q) {
                 this.isSearching = true;
-                window.location.href = '{{ route('mart.all.items') }}?search=' + encodeURIComponent(this.searchQuery.trim());
+                this.showDropdown = false;
+                window.location.href = '{{ route('mart.all.items') }}?search=' + encodeURIComponent(q);
             }
         },
-        handleKeyPress(event) {
-            if (event.key === 'Enter') {
-                this.performSearch();
+        onInput() {
+            this.showDropdown = this.searchQuery.trim().length > 0;
+            this.highlightedIndex = -1;
+        },
+        onSuggestionClick(text) {
+            this.searchQuery = text;
+            this.performSearch(text);
+        },
+        onKeydown(e) {
+            const list = this.filteredSuggestions;
+            if (!this.showDropdown || list.length === 0) {
+                if (e.key === 'Enter') this.performSearch();
+                return;
             }
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                this.highlightedIndex = Math.min(this.highlightedIndex + 1, list.length - 1);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                this.highlightedIndex = Math.max(this.highlightedIndex - 1, -1);
+            } else if (e.key === 'Enter' && this.highlightedIndex >= 0 && list[this.highlightedIndex]) {
+                e.preventDefault();
+                this.onSuggestionClick(list[this.highlightedIndex]);
+            } else if (e.key === 'Escape') {
+                this.showDropdown = false;
+                this.highlightedIndex = -1;
+            }
+        },
+        closeDropdown() {
+            setTimeout(() => { this.showDropdown = false; this.highlightedIndex = -1; }, 150);
         }
-     }">
+     }"
+                 @click.away="closeDropdown">
 
                 <div class="relative">
-                    <form @submit.prevent="performSearch()">
-                        <input type="text"
-                               x-model="searchQuery"
-                               @keypress="handleKeyPress"
-                               class="w-2/3 border border-gray-300 rounded-lg py-3 pl-12 pr-16 text-sm
-                          focus:outline-none focus:ring-2 focus:ring-[#007F73] focus:border-[#007F73]
-                          transition-all duration-500"
-                               placeholder="">
-
-                        <!-- Animated suggestion overlay (only when no search query) -->
-                        <div x-show="!searchQuery" class="absolute left-12 top-3 text-gray-400 text-sm pointer-events-none select-none">
-                            <template x-for="(item, i) in items" :key="i">
-                        <span x-show="index === i"
-                              x-transition:enter="transition ease-out duration-500"
-                              x-transition:enter-start="opacity-0 translate-y-2"
-                              x-transition:enter-end="opacity-100 translate-y-0"
-                              x-transition:leave="transition ease-in duration-500 absolute"
-                              x-transition:leave-start="opacity-100 translate-y-0"
-                              x-transition:leave-end="opacity-0 -translate-y-2"
-                              class="whitespace-nowrap">
-                            Search for '<span x-text="item"></span>'
-                        </span>
-                            </template>
+                    <form @submit.prevent="performSearch()" class="relative">
+                        <div class="flex items-center w-full bg-white rounded-full border border-gray-200 shadow-sm hover:shadow-md focus-within:shadow-lg focus-within:border-[#007F73]/40 transition-all duration-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 ml-4 text-gray-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18.5a7.5 7.5 0 006.15-3.35z"/>
+                            </svg>
+                            <input type="text"
+                                   x-model="searchQuery"
+                                   x-ref="searchInput"
+                                   @input="onInput()"
+                                   @keydown="onKeydown($event)"
+                                   @focus="searchQuery.trim() && (showDropdown = true)"
+                                   class="flex-1 py-2.5 pl-3 pr-4 text-sm bg-transparent border-0 focus:ring-0 focus:outline-none placeholder-gray-400"
+                                   placeholder="Search products..."
+                                   autocomplete="off">
                         </div>
-
-                        <!-- Search Icon -->
-                        <svg xmlns="http://www.w3.org/2000/svg"
-                             class="w-4 h-4 absolute left-4 top-3.5 text-gray-400"
-                             fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18.5a7.5 7.5 0 006.15-3.35z"/>
-                        </svg>
-
-                        <!-- Search Button -->
-                        <button type="submit"
-                                :disabled="isSearching || !searchQuery.trim()"
-                                class="absolute right-2 top-2 px-3 py-1.5 bg-[#007F73] text-white text-xs rounded-md hover:bg-[#005f56] transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                            <span x-show="!isSearching">Search</span>
-                            <span x-show="isSearching">...</span>
-                        </button>
                     </form>
+
+                    <!-- Autocomplete dropdown (Google-style) - high z-index so it appears above page content -->
+                    <div x-show="showDropdown && filteredSuggestions.length > 0"
+                         x-transition:enter="transition ease-out duration-150"
+                         x-transition:enter-start="opacity-0 -translate-y-1"
+                         x-transition:enter-end="opacity-100 translate-y-0"
+                         x-transition:leave="transition ease-in duration-100"
+                         class="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl border border-gray-200 shadow-lg overflow-hidden z-[9999] min-w-0">
+                        <template x-for="(item, i) in filteredSuggestions" :key="i">
+                            <button type="button"
+                                    @click="onSuggestionClick(item)"
+                                    :class="{ 'bg-gray-100': highlightedIndex === i }"
+                                    class="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3 focus:outline-none focus:bg-gray-50">
+                                <svg class="w-4 h-4 text-gray-400 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18.5a7.5 7.5 0 006.15-3.35z"/>
+                                </svg>
+                                <span x-text="item"></span>
+                            </button>
+                        </template>
+                    </div>
                 </div>
             </div>
 

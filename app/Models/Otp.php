@@ -2,53 +2,36 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Carbon\Carbon;
 
 class Otp extends Model
 {
+    use HasFactory;
+
+    protected $table = 'otps';
+    
     protected $fillable = [
-        'phone', 
-        'otp', 
-        'expires_at', 
-        'verified', 
+        'phone',
+        'otp',
+        'expires_at',
+        'verified',
         'attempts'
     ];
 
     protected $casts = [
-        'expires_at' => 'datetime',
         'verified' => 'boolean',
+        'expires_at' => 'datetime',
+        'attempts' => 'integer'
     ];
 
     /**
-     * Check if OTP is expired
+     * Mark this OTP as verified
      */
-    public function isExpired(): bool
+    public function markAsVerified()
     {
-        return $this->expires_at->isPast();
+        $this->verified = true;
+        $this->save();
     }
+}
 
-    /**
-     * Check if OTP is valid (not expired and not verified)
-     */
-    public function isValid(): bool
-    {
-        return !$this->isExpired() && !$this->verified;
-    }
-
-    /**
-     * Increment attempts
-     */
-    public function incrementAttempts(): void
-    {
-        $this->increment('attempts');
-    }
-
-    /**
-     * Mark as verified
-     */
-    public function markAsVerified(): void
-    {
-        $this->update(['verified' => true]);
-    }
-} 

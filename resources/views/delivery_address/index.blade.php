@@ -96,76 +96,30 @@
 @include('layouts.footer')
 @include('layouts.nav')
 <script type="text/javascript">
-    // Ensure user_uuid is available
-    if (typeof user_uuid === 'undefined') {
-        console.error('user_uuid is not defined. Please check if user is logged in.');
-        // You might want to redirect to login or show an error message
-    }
-    
-    var ref = database.collection('users').where('id', '==', user_uuid);
-    var pagesize = 10;
-    var offest = 1;
-    var end = null;
-    var endarray = [];
-    var start = null;
+    // Initial data from Laravel (MySQL-backed)
+    var USER_ID = @json($userId ?? null);
+    var SHIPPING_ADDRESSES = @json($shippingAddresses ?? []);
     var append_list = '';
-    var totalPayment = 0;
-    var currentCurrency = '';
-    var currencyAtRight = false;
-    var decimal_digits = 0;
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
-    refCurrency.get().then(async function (snapshots) {
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        if (currencyData.decimal_degits) {
-            decimal_digits = currencyData.decimal_degits;
-        }
-    });
+
     $(document).ready(async function () {
         $("#data-table_processing").show();
         append_list = document.getElementById('append_list1');
         append_list.innerHTML = '';
-        ref.get().then(async function (snapshots) {
-            if (snapshots != undefined && snapshots.docs && snapshots.docs.length > 0) {
-                var html = '';
-                html = buildHTML(snapshots);
-                jQuery("#data-table_processing").hide();
-                if (html != '') {
-                    append_list.innerHTML = html;
-                    start = snapshots.docs[snapshots.docs.length - 1];
-                    endarray.push(snapshots.docs[0]);
-                    $("#data-table_processing").hide();
-                } else {
-                    $('.not_found_div').show();
-                    $('#addAddress').modal('show');
-                }
-            } else {
-                // No user document found, show add address modal
-                jQuery("#data-table_processing").hide();
-                $('.not_found_div').show();
-                $('#addAddress').modal('show');
-            }
-        }).catch(function(error) {
-            console.error('Error fetching user data:', error);
-            jQuery("#data-table_processing").hide();
+        var html = buildHTML(SHIPPING_ADDRESSES);
+        jQuery("#data-table_processing").hide();
+        if (html !== '') {
+            append_list.innerHTML = html;
+        } else {
             $('.not_found_div').show();
             $('#addAddress').modal('show');
-        });
+        }
     });
-    function buildHTML(snapshots) {
+    function buildHTML(addressList) {
         var html = '';
         var shippingAddress = [];
-        
-        // Check if snapshots has documents
-        if (!snapshots || !snapshots.docs || snapshots.docs.length === 0) {
-            console.log('No user document found in Firestore');
-            return html;
-        }
-        
-        var val = snapshots.docs[0].data();
-        if (val.hasOwnProperty('shippingAddress') && Array.isArray(val.shippingAddress)) {
-            shippingAddress = val.shippingAddress;
+
+        if (Array.isArray(addressList)) {
+            shippingAddress = addressList;
             shippingAddress.forEach((listval, index) => {
                 if (listval.isDefault == true) {
                     var BtnName = 'Default';
@@ -176,7 +130,7 @@
                 }
                 var data_lat = (listval.hasOwnProperty('location') && listval.location.hasOwnProperty('latitude')) ? listval.location.latitude : null;
                 var data_lng = (listval.hasOwnProperty('location') && listval.location.hasOwnProperty('longitude')) ? listval.location.longitude : null;
-                defaultBtnHtml = '<a class="btn ' + className + ' ml-2" href="javascript:void(0)" id="default_' + index + '" name="mark-as-default" data-default="' + listval.isDefault + '">' + BtnName + '</a>';
+                defaultBtnHtml = '<a class="btn ' + className + ' ml-2" href="javascript:void(0)" id="default_' + index + '" name="mark-as-default" data-id="' + listval.id + '" data-default="' + listval.isDefault + '">' + BtnName + '</a>';
                 html = html + '<div class="transactions-list-wrap mt-4 col-md-6"><div class="bg-white px-4 py-3 border rounded-lg mb-3 transactions-list-view shadow-sm"><div class="gold-members d-flex align-items-start transactions-list">';
                 html = html + '<div class="media transactions-list-left"><div class="mr-3 font-weight-bold card-icon"><span><a href="javascript:void(0)" class="change-address" data-id="' + listval.id + '"><i class="feather-map-pin h2"></i></a></span></div>';
                 html = html + '<a href="javascript:void(0)" class="change-address" data-locality="'+listval.locality+'" data-id="' + listval.id + '" data-lat="' + data_lat + '" data-lng="' + data_lng + '"><div class="media-body row"><h6 class="date">' + listval.address + "," + listval.locality + " " + listval.landmark + '</h6></a>';
@@ -235,7 +189,6 @@
         var Lng = $('#locality').attr('lng');
         var save_as = $('input[name="save_as"]:checked').val();
         var adrsId = $('#addressId').val();
-        var id = (adrsId == '') ? database.collection('tmp').doc().id : adrsId;
         if (address == '') {
             $('#address_err').text('{{trans("lang.please_add_flat_no")}}')
             return false;
@@ -246,144 +199,122 @@
         } else if ((Lat == undefined && Lng == undefined) || (Lat == '' && Lng == '') || (Lat == null && Lng == null)) {
             $('#address_err').text('{{trans("lang.select_location_from_map_result")}}')
             return false;
-        } else if (typeof user_uuid === 'undefined' || user_uuid === '') {
-            $('#address_err').text('User not authenticated. Please login again.')
-            return false;
         } else {
             var location = {'latitude': parseFloat(Lat), 'longitude': parseFloat(Lng)}
-            var addAddress = {
-                'address': address,
-                'addressAs': save_as,
-                'id': id,
-                'isDefault': false,
-                'landmark': landmark,
-                'locality': locality,
-                'location': location,
-            }
-            adrsId == '' ? (database.collection('users').where('id', '==', user_uuid).get().then(async function (snapshot) {
-                        if (snapshot.docs.length > 0) {
-                            var userData = snapshot.docs[0].data();
-                            if (userData.hasOwnProperty('shippingAddress') && Array.isArray(userData.shippingAddress)) {
-                                shippingAddress = userData.shippingAddress;
-                            }
-                            if (shippingAddress.length == 0) {
-                                addAddress.isDefault = true;
-                                
-                            }
-                            shippingAddress.push(addAddress);
-                            database.collection('users').doc(user_uuid).update({'shippingAddress': shippingAddress}).then(function (result) {
-                                window.location.reload();
-                            })
-                        }
-                    })
-                ) :
-                (
-                    database.collection('users').where('id', '==', user_uuid).get().then(async function (snapshot) {
-                        if (snapshot.docs.length > 0) {
-                            var userData = snapshot.docs[0].data();
-                            shippingAddress = userData.shippingAddress;
-                            shippingAddress.forEach((listval, index) => {
-                                if (listval.id == id) {
-                                    shippingAddress[index] = addAddress;
-                                }
-                            })
-                            database.collection('users').doc(user_uuid).update({'shippingAddress': shippingAddress}).then(function (result) {
-                                window.location.reload();
-                            })
-                        }
-                    })
-                )
+            $.ajax({
+                type: 'POST',
+                url: "{{ route('delivery-address.save') }}",
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    id: adrsId,
+                    address: address,
+                    locality: locality,
+                    landmark: landmark,
+                    save_as: save_as,
+                    latitude: Lat,
+                    longitude: Lng
+                },
+                success: function (resp) {
+                    if (resp.success) {
+                        window.location.reload();
+                    } else {
+                        $('#address_err').text(resp.message || 'Failed to save address');
+                    }
+                },
+                error: function () {
+                    $('#address_err').text('Failed to save address');
+                }
+            });
         }
     }
     $(document).on("click", "a[name='edit-address']", function () {
         var id = this.id;
-        ref.get().then(async function (snapshots) {
-            if (snapshots && snapshots.docs && snapshots.docs.length > 0) {
-                userData = snapshots.docs[0].data();
-                var shippingAddress = userData.shippingAddress;
-                shippingAddress.forEach((listval) => {
-                    if (listval.id == id) {
-                        $('#addressId').val(listval.id);
-                        $('#address').val(listval.address);
-                        $('#locality').val(listval.locality);
-                        $('#landmark').val(listval.landmark);
-                        $('#locality').attr('lat', listval.location.latitude);
-                        $('#locality').attr('lng', listval.location.longitude);
-                        $('input[name="save_as"][value="' + listval.addressAs + '"]').prop('checked', true);
-                    }
-                })
-                $('#addAddress').modal('show');
-            } else {
-                console.error('User document not found');
-            }
-        }).catch(function(error) {
-            console.error('Error fetching user data for edit:', error);
+        var addr = (SHIPPING_ADDRESSES || []).find(function (a) {
+            return String(a.id) === String(id);
         });
+        if (addr) {
+            $('#addressId').val(addr.id);
+            $('#address').val(addr.address);
+            $('#locality').val(addr.locality);
+            $('#landmark').val(addr.landmark);
+            if (addr.location) {
+                $('#locality').attr('lat', addr.location.latitude);
+                $('#locality').attr('lng', addr.location.longitude);
+            }
+            $('input[name="save_as"][value="' + addr.addressAs + '"]').prop('checked', true);
+            $('#addAddress').modal('show');
+        }
     })
     $(document).on("click", "a[name='mark-as-default']", function (e) {
-        var index = (this.id).split("_")[1];
-        checkDefault = $(this).attr('data-default');
-        if (checkDefault == "false") {
-            database.collection('users').where('id', '==', user_uuid).get().then(async function (snapshot) {
-                if (snapshot && snapshot.docs && snapshot.docs.length > 0) {
-                    var userData = snapshot.docs[0].data();
-                    var shippingAddress = userData.shippingAddress;
-                    shippingAddress.forEach((listval, i) => {
-                        if (listval.isDefault == true) {
-                            shippingAddress[i].isDefault = false;
-                            $('#default_' + i).removeClass('btn-success').addClass('btn-info').text('Mark As Default');
-                            $('#default_' + i).attr('src', false);
-                        }
-                    })
-                    $('#default_' + index).removeClass('btn-info').addClass('btn-success').text('Default');
-                    $('#default_' + index).attr('src', true);
-                    shippingAddress[index].isDefault = true;
-                    database.collection('users').doc(user_uuid).update({'shippingAddress': shippingAddress}).then(function (result) {
-                        
-                    })
-                } else {
-                    console.error('User document not found for mark as default');
-                }
-            }).catch(function(error) {
-                console.error('Error fetching user data for mark as default:', error);
-            });
-        } else {
+        var isDefault = $(this).attr('data-default');
+        if (isDefault === "true" || isDefault === true) {
             e.preventDefault();
+            return;
         }
+        var id = $(this).data('id');
+        $.ajax({
+            type: 'POST',
+            url: "{{ route('delivery-address.default') }}",
+            data: {
+                _token: '{{ csrf_token() }}',
+                id: id
+            },
+            success: function (resp) {
+                if (resp.success) {
+                    window.location.reload();
+                } else {
+                    alert(resp.message || 'Failed to mark default');
+                }
+            },
+            error: function () {
+                alert('Failed to mark default');
+            }
+        });
     })
     $(document).on("click", "a[name='delete-address']", function () {
         var id = $(this).attr('data-id');
-        var newShiipingAddress = [];
-        ref.get().then(async function (snapshots) {
-            if (snapshots && snapshots.docs && snapshots.docs.length > 0) {
-                userData = snapshots.docs[0].data();
-                var shippingAddress = userData.shippingAddress;
-                shippingAddress.forEach((listval) => {
-                    if (listval.id != id) {
-                        newShiipingAddress.push(listval);
-                    }
-                })
-                database.collection('users').doc(user_uuid).update({'shippingAddress': newShiipingAddress}).then(function (result) {
+        $.ajax({
+            type: 'POST',
+            url: "{{ route('delivery-address.delete') }}",
+            data: {
+                _token: '{{ csrf_token() }}',
+                id: id
+            },
+            success: function (resp) {
+                if (resp.success) {
                     window.location.reload();
-                })
-            } else {
-                console.error('User document not found for delete');
+                } else {
+                    alert(resp.message || 'Failed to delete address');
+                }
+            },
+            error: function () {
+                alert('Failed to delete address');
             }
-        }).catch(function(error) {
-            console.error('Error fetching user data for delete:', error);
         });
     })
     $(document).on("click", "a.change-address", function () {
-        
         var id = $(this).attr('data-id');
         var data_lat = $(this).attr('data-lat');
         var data_lng = $(this).attr('data-lng');
         var locality = $(this).attr('data-locality');
-        setCookie('address_lat', data_lat, 365);
-        setCookie('address_lng', data_lng, 365);
-        setCookie('address_name', locality, 365);
-        sessionStorage.setItem('addressId', id);
-        window.location.href = "{{route('checkout')}}";
+
+        // Persist selection as default address in MySQL
+        $.ajax({
+            type: 'POST',
+            url: "{{ route('delivery-address.default') }}",
+            data: {
+                _token: '{{ csrf_token() }}',
+                id: id
+            },
+            complete: function () {
+                // Whether or not default update succeeds, use this address for the current order
+                setCookie('address_lat', data_lat, 365);
+                setCookie('address_lng', data_lng, 365);
+                setCookie('address_name', locality, 365);
+                sessionStorage.setItem('addressId', id);
+                window.location.href = "{{route('checkout')}}";
+            }
+        });
     });
     async function getCurrentDeliveryLocation() {
         if(mapType == 'google'){

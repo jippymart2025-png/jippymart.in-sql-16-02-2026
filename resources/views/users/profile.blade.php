@@ -11,97 +11,221 @@ foreach ($countries as $keycountry => $valuecountry) {
 }
 ?>
 @include('layouts.header')
+<style>
+    .profile-hero {
+        position: relative;
+        margin-bottom: 2rem;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+    .profile-cover {
+        height: 180px;
+        background: linear-gradient(120deg, #c0392b, #8e44ad, #2980b9);
+        background-size: 200% 200%;
+        animation: profileCoverGradient 12s ease infinite;
+    }
+    @keyframes profileCoverGradient {
+        0% {background-position: 0% 50%;}
+        50% {background-position: 100% 50%;}
+        100% {background-position: 0% 50%;}
+    }
+    .profile-hero-content {
+        background: #ffffff;
+        padding: 1.5rem 2rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .profile-hero-main {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+    }
+    .profile-avatar-wrapper {
+        margin-top: -60px;
+        border-radius: 50%;
+        border: 4px solid #ffffff;
+        width: 120px;
+        height: 120px;
+        overflow: hidden;
+        background: #f0f0f0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .profile-avatar-wrapper img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .profile-avatar-initial {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 42px;
+        font-weight: 700;
+        color: #ffffff;
+        background: #9b59b6;
+    }
+    .profile-hero-text h4 {
+        margin: 0 0 4px;
+        font-weight: 600;
+        font-size: 1.3rem;
+    }
+    .profile-hero-text p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #6c757d;
+    }
+    .profile-stats {
+        display: flex;
+        align-items: center;
+        gap: 1.5rem;
+        font-size: 0.85rem;
+    }
+    .profile-stat-item {
+        text-align: center;
+    }
+    .profile-stat-value {
+        font-weight: 600;
+        display: block;
+        font-size: 1rem;
+    }
+    .profile-stat-label {
+        color: #6c757d;
+    }
+    .profile-hero-actions .btn-edit-profile {
+        background-color: #ff4d6a;
+        border-color: #ff4d6a;
+        color: #ffffff;
+        font-weight: 500;
+        border-radius: 999px;
+        padding: 0.4rem 1.1rem;
+        font-size: 0.85rem;
+    }
+    .profile-hero-actions .btn-edit-profile:hover {
+        background-color: #ff3254;
+        border-color: #ff3254;
+    }
+    @media (max-width: 768px) {
+        .profile-hero-content {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 1rem;
+        }
+ }
+</style>
 <div class="siddhi-profile">
     <div class="container position-relative">
-        <div class="py-5 siddhi-profile row">
-            <div class="col-md-4 mb-3">
-                <div class="bg-white rounded shadow-sm sticky_sidebar overflow-hidden">
-                    <a href="{!! url('profile') !!}" class="">
-                        <div class="d-flex align-items-center p-3">
-                            <div class="left mr-3 user_image">
-                                @if(isset($user->profilePictureURL) && $user->profilePictureURL)
-                                    <img src="{{ $user->profilePictureURL }}" alt="{{ $user->name }}" class="rounded-circle" style="width: 60px; height: 60px; object-fit: cover;">
-                                @elseif($user->profile_picture)
-                                    <img src="{{ $user->profile_picture }}" alt="{{ $user->name }}" class="rounded-circle" style="width: 60px; height: 60px; object-fit: cover;">
-                                @else
-                                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width: 60px; height: 60px; font-size: 24px; font-weight: bold;">
-                                        {{ strtoupper(substr($user->name, 0, 1)) }}
-                                    </div>
-                                @endif
+
+        <!-- Top profile hero section -->
+        <div class="profile-hero mt-4">
+            <div class="profile-cover"></div>
+            <div class="profile-hero-content">
+                <div class="profile-hero-main">
+                    <div class="profile-avatar-wrapper user_image">
+                        @if(isset($user->profilePictureURL) && $user->profilePictureURL)
+                            <img src="{{ $user->profilePictureURL }}" alt="{{ $user->name }}">
+                        @elseif($user->profile_picture)
+                            <img src="{{ $user->profile_picture }}" alt="{{ $user->name }}">
+                        @else
+                            <div class="profile-avatar-initial">
+                                {{ strtoupper(substr($user->name ?? 'U', 0, 1)) }}
                             </div>
-                            <div class="right">
-                                <h6 class="mb-1 font-weight-bold user_full_name">{{ $user->name }}</h6>
-                                <p class="text-muted m-0 small"><span class="user_email_show">{{ $user->email }}</span></p>
+                        @endif
+                    </div>
+
+                    <div class="profile-hero-text">
+
+                        <h4 class="user_full_name">{{ $user->name }}</h4>
+
+                        <p class="mb-1">
+                            <span class="user_email_show">{{ $user->email }}</span>
+                        </p>
+
+                        <p class="mb-2 text-muted">
+                            {{ trans('lang.wallet_amount') }}:
+                            <strong class="user_wallet">{{ $walletAmount ?? 0 }}</strong>
+                        </p>
+
+                        <!-- Stats BELOW email -->
+                        <div class="profile-stats">
+                            <div class="profile-stat-item">
+                                <span class="profile-stat-value">0</span>
+                                <span class="profile-stat-label">Reviews</span>
+                            </div>
+
+                            <div class="profile-stat-item">
+                                <span class="profile-stat-value">0</span>
+                                <span class="profile-stat-label">Photos</span>
+                            </div>
+
+                            <div class="profile-stat-item">
+                                <span class="profile-stat-value">0</span>
+                                <span class="profile-stat-label">Followers</span>
                             </div>
                         </div>
-                    </a>
-                    <div class="siddhi-credits d-flex align-items-center p-3 bg-light">
-                        <p class="m-0">{{trans('lang.wallet_amount')}}</p>
-                        <h5 class="m-0 ml-auto text-primary user_wallet"></h5>
-                    </div>
-                    <div class="bg-white password_div profile-details">
-                        <a data-toggle="modal" data-target="#change_password" class="d-flex w-100 align-items-center border-bottom p-3">
-                            <div class="left mr-3">
-                                <h6 class="font-weight-bold mb-1 text-dark">{{trans('lang.change_password')}}</h6>
-                            </div>
-                            <div class="right ml-auto">
-                                <h6 class="font-weight-bold m-0"><i class="feather-chevron-right"></i></h6>
-                            </div>
-                        </a>
                     </div>
                 </div>
-            </div>
-            <div class="col-md-8 mb-3">
-                <div class="rounded shadow-sm p-4 bg-white">
-                    <h5 class="mb-4">{{trans('lang.my_account')}}</h5>
-                    <div id="edit_profile">
-                        <div class="error_top"></div>
-                        <div>
-                            <div class="form-group">
-                                <label>{{trans('lang.first_name')}}</label>
-                                <input type="text" class="form-control user_first_name" value="{{ $user->firstName ?? '' }}">
-                            </div>
-                            <div class="form-group">
-                                <label>{{trans('lang.last_name')}}</label>
-                                <input type="text" class="form-control user_last_name" value="{{ $user->lastName ?? '' }}">
-                            </div>
-                            <div class="form-group">
-                                <label>{{trans('lang.email')}}</label>
-                                <input type="text" class="form-control user_email" value="{{ $user->email }}" disabled>
-                            </div>
-                            <div class="form-group" id="phone-box">
-                            <div class="form-group form-material" >
-                                            <label class="col-3 control-label">{{trans('lang.user_phone')}}</label>
-                                            <div class="col-12">
-                                                <div class="phone-box position-relative" id="phone-box">
-                                                    <select name="country" id="country_selector" disabled>
-                                                        <?php foreach ($newcountries as $keycy => $valuecy) { ?>
-                                                        <?php $selected = ""; ?>
-                                                        <option <?php echo $selected; ?> code="<?php echo $valuecy->code; ?>"
-                                                                value="<?php echo $keycy; ?>">
-                                                            +<?php echo $valuecy->phoneCode; ?> {{$valuecy->countryName}}</option>
-                                                        <?php } ?>
-                                                    </select>
-                                                    <input class="form-control user_phone" disabled  placeholder="Phone" id="phone" type="phone"
-                                                            name="phone" value="{{ old('phone') }}" required
-                                                        autocomplete="phone" autofocus>
-                                                    <div id="error2" class="err"></div>
+                <div class="d-flex flex-row flex-md-row align-items-md-center gap-md-4">
+                    <div class="row pb-5">
+                        <div class="col-md-12 mb-3 mx-auto">
+                            <div class="rounded shadow-sm p-4 bg-white">
+                                 <h5 class="mb-4">My Profile</h5>
+                                <div id="edit_profile">
+                                    <div class="error_top"></div>
+                                    <div>
+                                        <div class="form-group">
+                                            <label>{{trans('lang.first_name')}}</label>
+                                            <input type="text" class="form-control user_first_name" value="{{ $user->firstName ?? '' }}">
+                                        </div>
+                                        <div class="form-group">
+                                            <label>{{trans('lang.last_name')}}</label>
+                                            <input type="text" class="form-control user_last_name" value="{{ $user->lastName ?? '' }}">
+                                        </div>
+                                        <div class="form-group">
+                                            <label>{{trans('lang.email')}}</label>
+                                            <input type="text" class="form-control user_email" value="{{ $user->email }}">
+                                        </div>
+                                        <div class="form-group" id="phone-box">
+                                            <div class="form-group form-material" >
+                                                <label class="col-3 control-label">{{trans('lang.user_phone')}}</label>
+                                                <div class="col-12">
+                                                    <div class="phone-box position-relative" id="phone-box">
+                                                        <select name="country" id="country_selector" disabled>
+                                                            <?php foreach ($newcountries as $keycy => $valuecy) { ?>
+                                                                <?php $selected = ""; ?>
+                                                            <option <?php echo $selected; ?> code="<?php echo $valuecy->code; ?>"
+                                                                    value="<?php echo $keycy; ?>">
+                                                                +<?php echo $valuecy->phoneCode; ?> {{$valuecy->countryName}}</option>
+                                                            <?php } ?>
+                                                        </select>
+                                                        <input class="form-control user_phone" disabled  placeholder="Phone" id="phone" type="phone"
+                                                               name="phone" value="{{ old('phone') }}" required
+                                                               autocomplete="phone" autofocus>
+                                                        <div id="error2" class="err"></div>
+                                                    </div>
                                                 </div>
                                             </div>
+                                            <div class="form-group">
+                                                <label>{{trans('lang.restaurant_image')}}</label>
+                                                <input type="file" onChange="handleFileSelect(event)"  accept="image/*">
+                                            </div>
+                                            <div class="form-group">
+                                                <div class="placeholder_img_thumb user_image"></div>
+                                                <div id="uploding_image"></div>
+                                            </div>
+                                            <div class="text-center">
+                                                <button type="submit" class="btn btn-primary btn-block save_user_btn">{{ trans('lang.save')}}</button>
+                                            </div>
+                                        </div>
                                     </div>
-                            <div class="form-group">
-                                <label>{{trans('lang.restaurant_image')}}</label>
-                                <input type="file" onChange="handleFileSelect(event)"  accept="image/*">
-                            </div>
-                            <div class="form-group">
-                               <div class="placeholder_img_thumb user_image"></div>
-                                <div id="uploding_image"></div>
-                            </div>
-                            <div class="text-center">
-                                <button type="submit" class="btn btn-primary btn-block save_user_btn">{{ trans('lang.save')}}</button>
+                                </div>
                             </div>
                         </div>
-                    </div>
                 </div>
             </div>
         </div>
@@ -142,209 +266,176 @@ foreach ($countries as $keycountry => $valuecountry) {
 </div>
 @include('layouts.footer')
 @include('layouts.nav')
-<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.js"></script>
 <script>
-    var id = user_uuid;
-    var database = firebase.firestore();
-    var ref = database.collection('users').where("id","==",id);
-    var photo ="";
-    var placeholderImage = '';
-    var placeholder = database.collection('settings').doc('placeHolderImage');
-    placeholder.get().then( async function(snapshotsimage){
-        var placeholderImageData = snapshotsimage.data();
-        placeholderImage = placeholderImageData.image;
-    })
-    var currentCurrency = '';
-    var currencyAtRight = false;
-    var refCurrency = database.collection('currencies').where('isActive', '==' , true);
-    var decimal=0;
-    refCurrency.get().then( async function(snapshots){
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        decimal=currencyData.decimal_degits;
-        currencyAtRight = currencyData.symbolAtRight;
-    });
-    var loginType = getCookie("loginType");
-    if(loginType == "EmailPassword"){
-        $(".password_div").show();
-    }else{
-        $(".password_div").hide();
-    }
-    var newcountriesjs = '<?php echo json_encode($newcountriesjs); ?>';
-    var newcountriesjs = JSON.parse(newcountriesjs);
-    function formatState(state) {
-        if (!state.id) {
-            return state.text;
+    // Preview selected profile picture immediately (no Firebase, pure browser preview)
+    function handleFileSelect(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) {
+            return;
         }
-        var baseUrl = "<?php echo URL::to('/'); ?>/flags/120/";
-        var $state = $(
-            '<span><img src="' + baseUrl + '/' + newcountriesjs[state.element.value].toLowerCase() + '.png" class="img-flag" /> ' + state.text + '</span>'
+
+        const url = URL.createObjectURL(file);
+
+        // Show preview in the thumb area on the right
+        const thumbHtml = '<img src="' + url + '" alt="Profile preview" ' +
+            'class="rounded-circle" style="width:80px;height:80px;object-fit:cover;">';
+        $(".placeholder_img_thumb").html(thumbHtml);
+
+        // Also update the avatar on the left card instantly
+        $(".user_image").html(
+            '<img src="' + url + '" alt="Profile preview" ' +
+            'class="rounded-circle" style="width:60px;height:60px;object-fit:cover;">'
         );
-        return $state;
+
+        // Optional: show file name as simple feedback
+        $("#uploding_image").text(file.name);
     }
-    function formatState2(state) {
-        if (!state.id) {
-            return state.text;
+
+    $(document).ready(function () {
+        // Toggle password section based on login type cookie
+        var loginType = typeof getCookie === 'function' ? getCookie("loginType") : null;
+        if (loginType === "EmailPassword") {
+            $(".password_div").show();
+        } else {
+            $(".password_div").hide();
         }
-        var baseUrl = "<?php echo URL::to('/'); ?>/flags/120/"
-        var $state = $(
-            '<span><img class="img-flag" /> <span></span></span>'
-        );
-        $state.find("span").text(state.text);
-        $state.find("img").attr("src", baseUrl + "/" + newcountriesjs[state.element.value].toLowerCase() + ".png");
-        return $state;
-    }
-    $(document).ready(function(){
+
+        // Initialize country selector (no Firebase needed)
+        var newcountriesjs = '<?php echo json_encode($newcountriesjs); ?>';
+        newcountriesjs = JSON.parse(newcountriesjs);
+
+        function formatState(state) {
+            if (!state.id) {
+                return state.text;
+            }
+            var baseUrl = "<?php echo URL::to('/'); ?>/flags/120/";
+            var $state = $(
+                '<span><img src="' + baseUrl + '/' + newcountriesjs[state.element.value].toLowerCase() + '.png" class="img-flag" /> ' + state.text + '</span>'
+            );
+            return $state;
+        }
+
+        function formatState2(state) {
+            if (!state.id) {
+                return state.text;
+            }
+            var baseUrl = "<?php echo URL::to('/'); ?>/flags/120/";
+            var $state = $(
+                '<span><img class="img-flag" /> <span></span></span>'
+            );
+            $state.find("span").text(state.text);
+            $state.find("img").attr("src", baseUrl + "/" + newcountriesjs[state.element.value].toLowerCase() + ".png");
+            return $state;
+        }
+
         jQuery("#country_selector").select2({
             templateResult: formatState,
             templateSelection: formatState2,
             placeholder: "Select Country",
             allowClear: true
         });
-        ref.get().then( async function(snapshots){
-            var user = snapshots.docs[0].data();
-            var wallet_amount_user = '';
-            $(".user_email_show").html(user.email);
-            $(".user_full_name").html(user.firstName+' '+user.lastName);
-            if(user.hasOwnProperty('wallet_amount') && user.wallet_amount != '' && user.wallet_amount != '0' ){
-                if(currencyAtRight){
-                    wallet_amount_user=user.wallet_amount.toFixed(decimal)+''+currentCurrency;
-                }else{
-                    //  wallet_amount_user=currentCurrency+''+user.wallet_amount.toFixed(decimal);
-                    let walletAmount = user.wallet_amount || 0; // Fallback to 0 if null or undefined
-                    wallet_amount_user = currentCurrency + '' + walletAmount.toFixed(decimal);
+
+        // Load latest user data from Laravel (MySQL/AppUser)
+        $.get('{{ route("profile.get.data") }}', function (response) {
+            if (response.success && response.user) {
+                var user = response.user;
+
+                $(".user_email_show").text(user.email);
+                $(".user_full_name").text(user.name);
+                $(".user_wallet").text(user.wallet_amount);
+                $(".user_first_name").val(user.firstName);
+                $(".user_last_name").val(user.lastName);
+                $(".user_email").val(user.email);
+
+                if (user.countryCode) {
+                    $("#country_selector").val(user.countryCode.replace('+', '')).trigger('change');
                 }
-            }else{
-                wallet_amount=0;
-                if(currencyAtRight){
-                    wallet_amount_user=wallet_amount.toFixed(decimal)+currentCurrency;
-                }else{
-                      wallet_amount_user=currentCurrency+wallet_amount.toFixed(decimal);
+
+                $(".user_phone").val(user.phone);
+
+                if (user.profilePictureURL) {
+                    $(".user_image").empty().append(
+                        '<img class="rounded-circle" style="width:60px;height:60px;object-fit:cover;" src="' +
+                        user.profilePictureURL +
+                        '" alt="image">'
+                    );
                 }
             }
-            $(".user_wallet").html(wallet_amount_user);
-            $(".user_first_name").val(user.firstName);
-            $(".user_last_name").val(user.lastName);
-            $(".user_email").val(user.email);
-            if (user.countryCode != null){
-                $("#country_selector").val(user.countryCode.replace('+', '')).trigger('change');
-            }
-            $(".user_phone").val(user.phoneNumber);
-            photo = user.profilePictureURL;
-            if (photo!='' && photo!=null) {
-                $(".user_image").append('<img onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" class="rounded" style="width:50px" src="'+photo+'" alt="image">');
-            }else{
-                $(".user_image").append('<img class="rounded" style="width:50px" src="'+placeholderImage+'" alt="image">');
-            }
-            jQuery("#data-table_processing").hide();
-        })
-        $(".change_user_password").click(function(){
-            var userOldPassword =  $(".user_old_password").val();
-            var userNewPassword = $(".user_new_password").val();
-            var userEmail = $(".user_email").val();
-            if(userOldPassword == ''){
-                $(".error_top_pass").show();
-                $(".error_top_pass").html("");
-                $(".error_top_pass").append("<p>{{trans('lang.old_password_error')}}</p>");
-                window.scrollTo(0, 0);
-            }else if(userNewPassword == ''){
-                $(".error_top_pass").show();
-                $(".error_top_pass").html("");
-                $(".error_top_pass").append("<p>{{trans('lang.new_password_error')}}</p>");
-                window.scrollTo(0, 0);
-            }else{
-                var user = firebase.auth().currentUser;
-                firebase.auth().signInWithEmailAndPassword(userEmail, userOldPassword).then((userCredential) => {
-                    var user = userCredential.user;
-                        user.updatePassword(userNewPassword).then(() => {
-                            showAlertMessage("{{trans('lang.password_updated_successfully')}}", "green", 3);
-                            window.scrollTo(0, 0);
-                            $("#change_password .close").trigger( "click" );
-                            }).catch((error) => {
-                            $(".error_top_pass").show();
-                            $(".error_top_pass").html("");
-                            $(".error_top_pass").append("<p>"+error+"</p>");
-                            window.scrollTo(0, 0);
-                            });
-                    }).catch((error) => {
-                        var errorCode = error.code;
-                        var errorMessage = error.message;
-                        $(".error_top_pass").show();
-                        $(".error_top_pass").html("");
-                        $(".error_top_pass").append("<p>"+errorMessage+"</p>");
-                        window.scrollTo(0, 0);
-                    });
-                }
-          });
-        $(".save_user_btn").click(function(){
+        });
+
+        // Save profile via Laravel endpoint
+        $(".save_user_btn").click(function () {
             var userFirstName = $(".user_first_name").val();
             var userLastName = $(".user_last_name").val();
             var email = $(".user_email").val();
-            var countryCode = '+' + jQuery("#country_selector").val();
-            var userPhone = $(".user_phone").val();
-            var password = $(".user_password").val();
-            var user_name = userFirstName+" "+userLastName;
-            if(userFirstName == ''){
-                $(".error_top").show();
-                $(".error_top").html("");
-                $(".error_top").append("<p>{{trans('lang.user_firstname_error')}}</p>");
+
+            if (userFirstName === '') {
+                $(".error_top").show().html("<p>{{trans('lang.user_firstname_error')}}</p>");
                 window.scrollTo(0, 0);
-            }else if(email == ''){
-                $(".error_top").show();
-                $(".error_top").html("");
-                $(".error_top").append("<p>{{trans('lang.user_email_error')}}</p>");
-                window.scrollTo(0, 0);
-            } else if(userPhone == '' ){
-                $(".error_top").show();
-                $(".error_top").html("");
-                $(".error_top").append("<p>{{trans('lang.user_phone_error')}}</p>");
-                window.scrollTo(0, 0);
+                return;
             }
-           else{
-               database.collection('users').doc(id).update({'firstName':userFirstName,'lastName':userLastName,'email':email,'phoneNumber':userPhone, 'countryCode': countryCode,'profilePictureURL':photo,'role':'customer'}).then(function(result) {
-                        window.location.href = '{{ url("/")}}';
-                     });
-           }
-        })
-    })
-    var storageRef = firebase.storage().ref('images');
-    function handleFileSelect(evt) {
-      var f = evt.target.files[0];
-        // Check if the selected file is an image
-        var validExtensions = ['.jpeg', '.jpg', '.png', '.gif', '.webp'];
-        var ext = f.name.split('.').pop().toLowerCase();
-        if (!validExtensions.includes('.' + ext)) {
-            Swal.fire({text: "{{trans('lang.upload_valid_file')}}", icon: "error"});
-            evt.target.value = '';
-            return; // Exit the function if the file extension is not valid
-        }
-      var reader = new FileReader();
-      reader.onload = (function(theFile) {
-        return function(e) {
-          var filePayload = e.target.result;
-          var hash = CryptoJS.SHA256(Math.random() + CryptoJS.SHA256(filePayload));
-            var val =f.name;
-          var ext=val.split('.')[1];
-          var docName=val.split('fakepath')[1];
-          var filename = (f.name).replace(/C:\\fakepath\\/i, '')
-          var timestamp = Number(new Date());
-          var filename = filename.split('.')[0] + "_" + timestamp + '.' + ext;
-          var uploadTask = storageRef.child(filename).put(theFile);
-          uploadTask.on('state_changed', function(snapshot){
-          var progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-          console.log('Upload is ' + progress + '% done');
-          jQuery("#uploding_image").text("Image is uploading...");
-        }, function(error) {
-        }, function() {
-            uploadTask.snapshot.ref.getDownloadURL().then(function(downloadURL) {
-                jQuery("#uploding_image").text("Upload is completed");
-                photo = downloadURL;
-                $(".user_image").empty();
-                $(".user_image").append('<img onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" class="rounded" style="width:50px" src="'+photo+'" alt="image">');
-          });
+            if (email === '') {
+                $(".error_top").show().html("<p>{{trans('lang.user_email_error')}}</p>");
+                window.scrollTo(0, 0);
+                return;
+            }
+
+            var formData = new FormData();
+            formData.append('_token', '{{ csrf_token() }}');
+            formData.append('first_name', userFirstName);
+            formData.append('last_name', userLastName);
+            formData.append('email', email);
+
+            var fileInput = $('input[type="file"][onChange="handleFileSelect(event)"]')[0];
+            if (fileInput && fileInput.files[0]) {
+                // Backend expects the field name "profilePictureURL"
+                formData.append('profilePictureURL', fileInput.files[0]);
+            }
+
+            $.ajax({
+                url: '{{ route("profile.update") }}',
+                method: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                success: function (response) {
+                    $(".error_top").hide().html('');
+                    // If server returned updated user, refresh avatar with stored URL
+                    if (response.success && response.user) {
+                        var pic = response.user.profile_picture || response.user.profilePictureURL || '';
+                        if (pic) {
+                            $(".user_image").html(
+                                '<img class="rounded-circle" style="width:60px;height:60px;object-fit:cover;" src="' +
+                                pic +
+                                '" alt="image">'
+                            );
+                            $(".placeholder_img_thumb").html(
+                                '<img class="rounded-circle" style="width:80px;height:80px;object-fit:cover;" src="' +
+                                pic +
+                                '" alt="image">'
+                            );
+                        }
+                    }
+                    if (typeof showAlertMessage === 'function') {
+                        showAlertMessage("profile_updated_successfully", "green", 3);
+                    }
+                },
+                error: function (xhr) {
+                    $(".error_top").show().html('');
+                    if (xhr.responseJSON && xhr.responseJSON.errors) {
+                        var errors = xhr.responseJSON.errors;
+                        for (var field in errors) {
+                            if (errors.hasOwnProperty(field)) {
+                                $(".error_top").append("<p>" + errors[field][0] + "</p>");
+                            }
+                        }
+                    } else {
+                        // For any non-validation error (500, etc), always show translated default message
+                        $(".error_top").append("<p>{{ trans('lang.default_error_message') }}</p>");
+                    }
+                    window.scrollTo(0, 0);
+                }
+            });
         });
-        };
-      })(f);
-      reader.readAsDataURL(f);
-    }
+    });
 </script>

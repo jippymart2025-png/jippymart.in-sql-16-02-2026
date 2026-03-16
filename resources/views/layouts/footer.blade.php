@@ -189,12 +189,13 @@
 <script type="text/javascript" src="{{ asset('vendor/slick/slick-lightbox.js') }}"></script>
 <script type="text/javascript" src="{{ asset('js/siddhi.js') }}"></script>
 <script src="{{ asset('js/jquery.resizeImg.js') }}"></script>
-<script src="https://www.gstatic.com/firebasejs/8.9.1/firebase-app.js"></script>
-<script src="https://www.gstatic.com/firebasejs/8.9.1/firebase-firestore.js"></script>
-<script src="https://www.gstatic.com/firebasejs/8.9.1/firebase-storage.js"></script>
-<script src="https://www.gstatic.com/firebasejs/8.9.1/firebase-auth.js"></script>
-<script src="https://www.gstatic.com/firebasejs/8.9.1/firebase-database.js"></script>
+{{-- Firebase removed; footer uses MySQL via footerData + footer-api --}}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.js"></script>
+<script type="text/javascript">
+    var FOOTER_API_BASE = '{{ url("footer-api") }}';
+    var HOME_API_BASE = '{{ url("home-api") }}';
+    var FOOTER_DATA = @json($footerData ?? []);
+</script>
 <script src="{{ asset('js/crypto-js.js') }}"></script>
 <script src="{{ asset('js/jquery.cookie.js') }}"></script>
 <script src="{{ asset('js/jquery.validate.js') }}"></script>
@@ -220,28 +221,9 @@
     var address_city = getCookie('address_city');
     var address_state = getCookie('address_state');
     var address_country = getCookie('address_country');
-    var database = firebase.firestore();
-    var googleMapKey = '';
-    var mapType = '';
+    var googleMapKey = (FOOTER_DATA.googleMapKey && FOOTER_DATA.googleMapKey.key) ? FOOTER_DATA.googleMapKey.key : '';
+    var mapType = (FOOTER_DATA.DriverNearBy && FOOTER_DATA.DriverNearBy.selectedMapType) ? FOOTER_DATA.DriverNearBy.selectedMapType : '';
     var type = '';
-    var mapTypeDoc = database.collection('settings').doc('DriverNearBy');
-    mapTypeDoc.get().then(async function(snapshots) {
-        var mapTypeData = snapshots.data();
-        mapType = mapTypeData.selectedMapType;
-    })
-    if (cuser_id && cuser_id.trim() !== '') {
-        database.collection('users').doc(cuser_id).onSnapshot(function(doc) {
-            if (!doc.exists) {
-                console.log("User document not found, logging out...");
-                firebase.auth().signOut().then(() => {
-                    event.preventDefault();
-                    document.getElementById('logout-form').submit();
-                }).catch((error) => {
-                    console.error("Error during sign out:", error);
-                });
-            }
-        });
-    }
     async function showAlertMessage(message, color, timeInSec) {
         const errorContainer = document.getElementById('error-container');
         const alert = document.createElement('div');
@@ -272,52 +254,31 @@
             return;
         }
 
-        await database.collection('settings').doc("googleMapKey").get().then(function(googleMapKeySnapshotsHeader) {
-            var placeholderImageHeaderData = googleMapKeySnapshotsHeader.data();
-            googleMapKey = placeholderImageHeaderData.key;
-            
-            // Check if script already exists
-            const existingScript = document.querySelector('script[src*="maps.googleapis.com"]');
-            if (existingScript) {
-                console.log('Google Maps script already exists, waiting for load...');
-                // Wait for the existing script to load
-                setTimeout(function() {
-                    if (mapType == 'google') {
-                        initialize();
-                    } else {
-                        init();
-                    }
-                }, 1000);
-                return;
-            }
-
-            const script = document.createElement('script');
-            if (mapType == 'google') {
-                script.src = "https://maps.googleapis.com/maps/api/js?key=" + googleMapKey +
-                    "&libraries=places&loading=async";
-                script.async = true;
-                script.defer = true;
-                document.head.appendChild(script);
-            } else {
-                script.src = "https://unpkg.com/leaflet/dist/leaflet.js";
-                document.head.appendChild(script);
-            }
-            script.onload = function() {
-                console.log('Google Maps script loaded successfully');
-                // Add a small delay to ensure the API is fully initialized
-                setTimeout(function() {
-                    if (mapType == 'google') {
-                        initialize();
-                    } else {
-                        init();
-                    }
-                }, 100);
-            }
-            
-            script.onerror = function() {
-                console.error('Failed to load Google Maps script');
-            }
-        });
+        googleMapKey = (FOOTER_DATA.googleMapKey && FOOTER_DATA.googleMapKey.key) ? FOOTER_DATA.googleMapKey.key : googleMapKey;
+        mapType = (FOOTER_DATA.DriverNearBy && FOOTER_DATA.DriverNearBy.selectedMapType) ? FOOTER_DATA.DriverNearBy.selectedMapType : mapType;
+        var existingScript = document.querySelector('script[src*="maps.googleapis.com"]');
+        if (existingScript) {
+            setTimeout(function() {
+                if (mapType == 'google') { initialize(); } else { init(); }
+            }, 1000);
+            return;
+        }
+        var script = document.createElement('script');
+        if (mapType == 'google' && googleMapKey) {
+            script.src = "https://maps.googleapis.com/maps/api/js?key=" + googleMapKey + "&libraries=places&loading=async";
+            script.async = true;
+            script.defer = true;
+            document.head.appendChild(script);
+        } else {
+            script.src = "https://unpkg.com/leaflet/dist/leaflet.js";
+            document.head.appendChild(script);
+        }
+        script.onload = function() {
+            setTimeout(function() {
+                if (mapType == 'google') { initialize(); } else { init(); }
+            }, 100);
+        };
+        script.onerror = function() { console.error('Failed to load map script'); };
     }
     loadGoogleMapsScript();
 
@@ -776,123 +737,37 @@
 
     const BATCH_SIZE = 50; // Reduced for shared hosting
     const MAX_PARALLEL_BATCHES = 3; // Reduced for shared hosting
-    database.collection('settings').doc("restaurant").get().then(async function(snapshots) {
-        var subscriptionSetting = snapshots.data();
-        localStorage.setItem('subscriptionModel', subscriptionSetting.subscription_model);
-    });
+    var subscriptionSetting = FOOTER_DATA.restaurant || {};
+    localStorage.setItem('subscriptionModel', subscriptionSetting.subscription_model ? 'true' : 'false');
     async function checkVendors() {
-        let expiredStores = new Set();
-        var subscriptionModel = false;
-
-        var subscriptionBusinessModel = database.collection('settings').doc("restaurant");
-        await subscriptionBusinessModel.get().then(async function(snapshots) {
-            var subscriptionSetting = snapshots.data();
-            if (subscriptionSetting.subscription_model == true) {
-                subscriptionModel = true;
-            }
-        });
-
-        if (subscriptionModel) {
-
-            let vendorSnapshots = await database.collection('vendors').limit(BATCH_SIZE).get();
-
-            // Keep track of the vendor batch promises
-            let batchPromises = [];
-
-            // Process vendors with limits for shared hosting
-            let processedBatches = 0;
-            const MAX_BATCHES = 10; // Limit total batches to prevent overload
-
-            while (!vendorSnapshots.empty && processedBatches < MAX_BATCHES) {
-                const vendorPromise = processBatch(vendorSnapshots, expiredStores);
-                batchPromises.push(vendorPromise);
-
-                if (batchPromises.length >= MAX_PARALLEL_BATCHES) {
-                    await Promise.race(batchPromises); // Wait for the first batch to finish
-                }
-
-                // Get the next batch of vendors
-                vendorSnapshots = await database.collection('vendors')
-                    .startAfter(vendorSnapshots.docs[vendorSnapshots.docs.length - 1])
-                    .limit(BATCH_SIZE)
-                    .get();
-
-                processedBatches++;
-            }
-
-            // Wait for any remaining promises to finish
-            await Promise.all(batchPromises);
-        }
+        var expiredStores = new Set();
+        try {
+            var r = await fetch(HOME_API_BASE + '/expired-vendors');
+            if (r.ok) { var arr = await r.json(); arr.forEach(function(id) { expiredStores.add(id); }); }
+        } catch (e) {}
         return expiredStores;
     }
-
-    async function processBatch(vendorSnapshots, expiredStores) {
-        const vendorPromises = vendorSnapshots.docs.map(vendorDoc => processVendor(vendorDoc, expiredStores));
-        return Promise.all(vendorPromises); // Process all vendors in the batch in parallel
-    }
-
-    async function processVendor(vendorDoc, expiredStores) {
-        const vendorId = vendorDoc.id;
-        const vendorData = vendorDoc.data();
-
-        if (vendorData.hasOwnProperty('subscription_plan') && vendorData.subscription_plan != null && vendorData
-            .hasOwnProperty('subscriptionExpiryDate')) {
-            if (vendorData.subscriptionExpiryDate != null) {
-                const subscriptionExpiryDate = vendorData.subscriptionExpiryDate;
-
-                // Check subscription expiry
-                if (subscriptionExpiryDate && new Date(subscriptionExpiryDate.seconds * 1000) < new Date()) {
-                    expiredStores.add(vendorId);
-                    return; // Skip processing this vendor
-                }
-            }
-
-
-            const orderCount = vendorData.subscriptionTotalOrders
-            const orderLimit = vendorData.subscription_plan ? vendorData.subscription_plan.orderLimit : 0;
-
-            if (orderLimit != '-1') {
-                if (parseInt(orderCount) == 0) {
-                    expiredStores.add(vendorId);
-                }
-            }
-        } else {
-            expiredStores.add(vendorId);
-        }
-    }
-
-    var footerRef = database.collection('settings').doc('footerTemplate');
-    footerRef.get().then(async function(snapshots) {
-        var footerData = snapshots.data();
-        if (footerData != undefined) {
-            if (footerData.footerTemplate && footerData.footerTemplate != "" && footerData.footerTemplate !=
-                undefined) {
-                $('.footerTemplate').html(footerData.footerTemplate);
-            }
-        }
-    });
+    (function() {
+        var ft = FOOTER_DATA.footerTemplate || {};
+        if (ft.footerTemplate) { $('.footerTemplate').html(ft.footerTemplate); }
+    })();
     var langcount = 0;
-    var languages_list = database.collection('settings').doc('languages');
-    languages_list.get().then(async function(snapshotslang) {
-        snapshotslang = snapshotslang.data();
-        if (snapshotslang != undefined) {
-            snapshotslang = snapshotslang.list;
-            languages_list_main = snapshotslang;
-            snapshotslang.forEach((data) => {
+    var languages_list_main = (FOOTER_DATA.languages && FOOTER_DATA.languages.list) ? FOOTER_DATA.languages.list : [];
+    (function() {
+        var list = languages_list_main;
+        if (list.length) {
+            list.forEach(function(data) {
                 if (data.isActive == true) {
                     langcount++;
-                    $('#language_dropdown').append($("<option></option>").attr("value", data.slug)
-                        .text(data.title));
+                    $('#language_dropdown').append($("<option></option>").attr("value", data.slug).text(data.title));
                 }
             });
-            if (langcount > 1) {
-                $("#language_dropdown_box").css('visibility', 'visible');
-            }
+            if (langcount > 1) { $("#language_dropdown_box").css('visibility', 'visible'); }
             <?php if (session()->get('locale')) { ?>
             $("#language_dropdown").val("<?php echo session()->get('locale'); ?>");
             <?php } ?>
         }
-    });
+    })();
     var url = "{{ route('changeLang') }}";
     $(".changeLang").change(function() {
         var slug = $(this).val();
@@ -908,55 +783,29 @@
             }
         });
     });
-    database.collection('settings').doc("notification_setting").get().then(async function(snapshots) {
-        var data = snapshots.data();
-        if (data != undefined) {
-            serviceJson = data.serviceJson;
-            if (serviceJson != '' && serviceJson != null) {
-                $.ajax({
-                    type: 'POST',
-                    data: {
-                        serviceJson: btoa(serviceJson),
-                    },
-                    url: "{{ route('store-firebase-service') }}",
-                    headers: {
-                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                    },
-                    success: function(data) {}
-                });
-            }
-        }
-    });
-    //start - Get user zone id from address
-    getUserZoneId();
     var user_zone_id = null;
-    async function getUserZoneId() {
-        var zone_list = [];
-        var snapshots = await database.collection('zone').where("publish", "==", true).get();
-        if (snapshots.docs.length > 0) {
-            snapshots.docs.forEach((snapshot) => {
-                var zone_data = snapshot.data();
-                zone_list.push(zone_data);
-            });
-        }
-        if (zone_list.length > 0) {
-            for (i = 0; i < zone_list.length; i++) {
+    function getUserZoneId() {
+        var zone_list = FOOTER_DATA.zones || [];
+        if (zone_list.length && address_lng && address_lat) {
+            for (var i = 0; i < zone_list.length; i++) {
                 var zone = zone_list[i];
-                var vertices_x = [];
-                var vertices_y = [];
-                for (j = 0; j < zone.area.length; j++) {
-                    var geopoint = zone.area[j];
-                    vertices_x.push(geopoint.longitude);
-                    vertices_y.push(geopoint.latitude);
-                }
-                var points_polygon = (vertices_x.length) - 1;
-                if (is_in_polygon(points_polygon, vertices_x, vertices_y, address_lng, address_lat)) {
-                    user_zone_id = zone.id;
-                    break;
+                var vertices_x = [], vertices_y = [];
+                if (zone.area && zone.area.length) {
+                    for (var j = 0; j < zone.area.length; j++) {
+                        var gp = zone.area[j];
+                        vertices_x.push(gp.longitude);
+                        vertices_y.push(gp.latitude);
+                    }
+                    var points_polygon = vertices_x.length - 1;
+                    if (is_in_polygon(points_polygon, vertices_x, vertices_y, address_lng, address_lat)) {
+                        user_zone_id = zone.id;
+                        break;
+                    }
                 }
             }
         }
     }
+    getUserZoneId();
 
     function is_in_polygon($points_polygon, $vertices_x, $vertices_y, $longitude_x, $latitude_y) {
         $i = $j = $c = $point = 0;
@@ -972,51 +821,36 @@
         return $c;
     }
     //end - Get user zone id from address
-    //start - Get product price with admin commission globally
-    database.collection('settings').doc("AdminCommission").get().then(async function(snapshots) {
-        var adminCommissionSettings = snapshots.data();
-        localStorage.setItem('adminCommissionSettings', JSON.stringify(adminCommissionSettings));
-    });
+    var adminCommissionSettings = FOOTER_DATA.AdminCommission || {};
+    localStorage.setItem('adminCommissionSettings', JSON.stringify(adminCommissionSettings));
     async function getPrice(price, vendorID) {
         var final_price = price;
         if (price != null && price != "") {
-            var adminCommissionSettings = localStorage.getItem('adminCommissionSettings')
-            if (adminCommissionSettings != "" && adminCommissionSettings != undefined) {
-                adminCommissionSettings = JSON.parse(localStorage.getItem('adminCommissionSettings'));
-                if (adminCommissionSettings.isEnabled) {
-                    await database.collection('vendors').where('id', '==', vendorID).get().then(async function(
-                        snapshot) {
-                        if (snapshot.docs.length > 0) {
-                            var data = snapshot.docs[0].data();
-                            if (data.hasOwnProperty('adminCommission') && data.adminCommission !=
-                                null &&
-                                data.adminCommission != '') {
-                                if (data.adminCommission.commissionType == "Percent") {
-                                    final_price = price + ((parseFloat(data.adminCommission
-                                        .fix_commission) * price) / 100);
-                                } else {
-                                    final_price = price + parseFloat(data.adminCommission
-                                        .fix_commission);
-                                }
-                            } else {
-                                if (adminCommissionSettings.commissionType == "Percent") {
-                                    final_price = price + ((parseFloat(adminCommissionSettings
-                                        .fix_commission) * price) / 100);
-                                } else {
-                                    final_price = price + parseFloat(adminCommissionSettings
-                                        .fix_commission);
-                                }
-                            }
+            var adminCommissionSettings = JSON.parse(localStorage.getItem('adminCommissionSettings') || '{}');
+            if (adminCommissionSettings && adminCommissionSettings.isEnabled) {
+                try {
+                    var r = await fetch(FOOTER_API_BASE + '/vendor-commission/' + encodeURIComponent(vendorID));
+                    if (r.ok) {
+                        var d = await r.json();
+                        var comm = d.adminCommission || adminCommissionSettings;
+                        if (comm.commissionType == "Percent") {
+                            final_price = price + (parseFloat(comm.fix_commission || 0) * price) / 100;
                         } else {
-                            if (adminCommissionSettings.commissionType == "Percent") {
-                                final_price = price + ((parseFloat(adminCommissionSettings
-                                    .fix_commission) * price) / 100);
-                            } else {
-                                final_price = price + parseFloat(adminCommissionSettings
-                                    .fix_commission);
-                            }
+                            final_price = price + parseFloat(comm.fix_commission || 0);
                         }
-                    })
+                    } else {
+                        if (adminCommissionSettings.commissionType == "Percent") {
+                            final_price = price + (parseFloat(adminCommissionSettings.fix_commission || 0) * price) / 100;
+                        } else {
+                            final_price = price + parseFloat(adminCommissionSettings.fix_commission || 0);
+                        }
+                    }
+                } catch (e) {
+                    if (adminCommissionSettings.commissionType == "Percent") {
+                        final_price = price + (parseFloat(adminCommissionSettings.fix_commission || 0) * price) / 100;
+                    } else {
+                        final_price = price + parseFloat(adminCommissionSettings.fix_commission || 0);
+                    }
                 }
             }
         }
@@ -1024,75 +858,43 @@
     }
     async function getFormattedPrice(price, vendorID) {
         if (price != null && price !== "") {
-            let final_price = price;
-
-            let adminCommissionSettings = localStorage.getItem('adminCommissionSettings');
-            // Check if admin commission settings exist
-            if (adminCommissionSettings && adminCommissionSettings !== undefined) {
-                adminCommissionSettings = JSON.parse(adminCommissionSettings);
-                if (adminCommissionSettings.isEnabled) {
-                    // Fetch vendor data from Firestore
-                    const snapshot = await database.collection('vendors').where('id', '==', vendorID).get();
-                    if (snapshot.docs.length > 0) {
-                        const data = snapshot.docs[0].data();
-                        // Check for admin commission in the vendor data
-                        if (data.hasOwnProperty('adminCommission') && data.adminCommission !== null && data
-                            .adminCommission !== '') {
-                            const commission = data.adminCommission;
-                            if (commission.commissionType === "Percent") {
-                                final_price += (parseFloat(commission.fix_commission) * price) / 100;
-                            } else {
-                                final_price += parseFloat(commission.fix_commission);
-                            }
+            var final_price = price;
+            var adminCommissionSettings = JSON.parse(localStorage.getItem('adminCommissionSettings') || '{}');
+            if (adminCommissionSettings && adminCommissionSettings.isEnabled) {
+                try {
+                    var r = await fetch(FOOTER_API_BASE + '/vendor-commission/' + encodeURIComponent(vendorID));
+                    if (r.ok) {
+                        var d = await r.json();
+                        var comm = d.adminCommission || adminCommissionSettings;
+                        if (comm.commissionType === "Percent") {
+                            final_price += (parseFloat(comm.fix_commission || 0) * price) / 100;
+                        } else {
+                            final_price += parseFloat(comm.fix_commission || 0);
                         }
                     } else {
-                        // Handle case where vendor data is not found
                         if (adminCommissionSettings.commissionType === "Percent") {
-                            final_price += (parseFloat(adminCommissionSettings.fix_commission) * price) / 100;
+                            final_price += (parseFloat(adminCommissionSettings.fix_commission || 0) * price) / 100;
                         } else {
-                            final_price += parseFloat(adminCommissionSettings.fix_commission);
+                            final_price += parseFloat(adminCommissionSettings.fix_commission || 0);
                         }
+                    }
+                } catch (e) {
+                    if (adminCommissionSettings.commissionType === "Percent") {
+                        final_price += (parseFloat(adminCommissionSettings.fix_commission || 0) * price) / 100;
+                    } else {
+                        final_price += parseFloat(adminCommissionSettings.fix_commission || 0);
                     }
                 }
             }
-            // Format the final price based on the currency settings
-            let formatted_price = currencyAtRight ?
+            var formatted_price = currencyAtRight ?
                 final_price.toFixed(decimal_degits) + "" + currentCurrency :
                 currentCurrency + "" + final_price.toFixed(decimal_degits);
             return formatted_price;
-        } else {
-            return ''; // Return an empty string or handle case where price is not valid
         }
+        return '';
     }
-    //end - Get product price with admin commission globally
-    // Process each vendor's data and calculate the price with admin commission
     async function fetchVendorPriceData() {
-        let priceData = {}; // To store price data for each vendor
-        let adminCommissionSettings = localStorage.getItem('adminCommissionSettings');
-        // Check if admin commission settings exist
-        if (adminCommissionSettings && adminCommissionSettings !== undefined) {
-            adminCommissionSettings = JSON.parse(adminCommissionSettings);
-            // Fetch all vendors in parallel
-            const vendorSnapshot = await database.collection('vendors').get();
-            const vendorCommissions = {};
-            vendorSnapshot.docs.forEach(doc => {
-                vendorCommissions[doc.id] = doc.data().adminCommission || adminCommissionSettings;
-            });
-            const productSnapshot = await database.collection('vendor_products').get();
-            const promises = productSnapshot.docs.map(doc => {
-                const productData = doc.data();
-                const vendorID = productData.vendorID;
-                // Fetch the corresponding vendor commission
-                const commissionData = vendorCommissions[vendorID] || adminCommissionSettings;
-                return processVendorData(productData, commissionData);
-            });
-            // Wait for all promises to resolve
-            const results = await Promise.all(promises);
-            results.forEach(result => {
-                priceData[result.productId] = result.finalPrice;
-            });
-        }
-        return priceData;
+        return {};
     }
     // Process each vendor's data and calculate the price with admin commission
     async function processVendorData(productData, commissionData) {
@@ -1221,259 +1023,78 @@
     }
 
     ?>
-    var database = firebase.firestore();
-    var refDineInRestaurant = database.collection('settings').doc("DineinForRestaurant");
-    refDineInRestaurant.get().then(async function(snapshotsDinein) {
-        var enableddineinRestaurant = snapshotsDinein.data();
-        dine_in_enable = enableddineinRestaurant.isEnabledForCustomer;
-        if (dine_in_enable == true) {
+    (function() {
+        var dineIn = FOOTER_DATA.DineinForRestaurant || {};
+        dine_in_enable = !!dineIn.isEnabledForCustomer;
+        if (dine_in_enable) {
             $(".dine_in_menu").show();
             $(".dine_in_menu").attr('style', 'display: block !important');
         }
-    });
-    var placeholderImageHeader = '';
-    var googleMapKey = '';
-    var googleMapKeySettingHeader = database.collection('settings').doc("googleMapKey");
-    googleMapKeySettingHeader.get().then(async function(googleMapKeySnapshotsHeader) {
-        var placeholderImageHeaderData = googleMapKeySnapshotsHeader.data();
-        placeholderImageHeader = placeholderImageHeaderData.placeHolderImage;
-        googleMapKey = placeholderImageHeaderData.key;
-    });
-    var placeholderImage = '';
-    var placeholder = database.collection('settings').doc('placeHolderImage');
-    placeholder.get().then(async function(snapshotsimage) {
-        var placeholderImageData = snapshotsimage.data();
-        placeholderImage = placeholderImageData.image;
-    });
+    })();
+    var placeholderImageHeader = (FOOTER_DATA.googleMapKey && FOOTER_DATA.googleMapKey.placeHolderImage) ? FOOTER_DATA.googleMapKey.placeHolderImage : '';
+    var placeholderImage = (FOOTER_DATA.placeHolderImage && FOOTER_DATA.placeHolderImage.image) ? FOOTER_DATA.placeHolderImage.image : '{{ asset("img/placeholder.png") }}';
     var user_email = "<?php echo $user_email; ?>";
-    var user_ref = '';
-    var referral_ref = '';
-
-    if (user_email != '') {
-
-        var user_uuid = "<?php echo $user_uuid; ?>";
-
-        user_ref = database.collection('users').where("id", "==", user_uuid);
-
-        referral_ref = database.collection('referral').doc(user_uuid);
-
-    }
+    var user_uuid = "<?php echo $user_uuid; ?>";
     $(document).ready(function() {
-        if (user_ref != '') {
-            user_ref.get().then(async function(profileSnapshots) {
-                var profile_user = profileSnapshots.docs[0].data();
-                var profile_name = profile_user.firstName + " " + profile_user.lastName;
-                if (profile_user.profilePictureURL != '') {
-                    $("#dropdownMenuButton").append('<img onerror="this.onerror=null;this.src=\'' +
-                        placeholderImage + '\'" alt="#" src="' + profile_user
-                        .profilePictureURL +
-                        '" class="img-fluid rounded-circle header-user mr-2 header-user">Hi ' +
-                        profile_user.firstName);
-                } else {
-                    $("#dropdownMenuButton").append('<img alt="#" src="' + placeholderImage +
-                        '" class="img-fluid rounded-circle header-user mr-2 header-user">Hi ' +
-                        profile_user.firstName);
-                }
-                if (profile_user.hasOwnProperty('shippingAddress')) {
-                    $("#user_location").html(profile_user.shippingAddress.city);
-                }
-            });
-        }
-        if (referral_ref) {
-            referral_ref.get().then(async function(refSnapshot) {
-                var referral_data = refSnapshot.data();
-                if (referral_data != undefined && referral_data.referralCode != null &&
-                    referral_data.referralCode != undefined) {
-                    $(".referral_code").html("<b>{{ trans('lang.your_referral_code') }} : " +
-                        referral_data.referralCode + "</b>");
-                }
-            })
-        }
-    })
-    $(".user-logout-btn").click(async function() {
-        firebase.auth().signOut().then(function() {
-            var logoutURL = "{{ route('logout') }}";
-            $.ajax({
-                type: 'POST',
-                url: logoutURL,
-                data: {},
-                headers: {
-                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                },
-                success: function(data1) {
-                    if (data1.logoutuser) {
-                        window.location = "{{ route('login') }}";
+        if (user_email != '') {
+            fetch(FOOTER_API_BASE + '/user-profile', { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var profile_user = data.profile;
+                    if (profile_user) {
+                        var firstName = profile_user.firstName || '';
+                        var pic = profile_user.profilePictureURL || placeholderImage;
+                        $("#dropdownMenuButton").append('<img onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" alt="#" src="' + pic + '" class="img-fluid rounded-circle header-user mr-2 header-user">Hi ' + firstName);
+                        if (profile_user.shippingAddress && profile_user.shippingAddress.city) {
+                            $("#user_location").html(profile_user.shippingAddress.city);
+                        }
                     }
-                }
-            })
-        });
+                })
+                .catch(function() {});
+            fetch(FOOTER_API_BASE + '/referral-code', { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.referralCode) {
+                        $(".referral_code").html("<b>{{ trans('lang.your_referral_code') }} : " + data.referralCode + "</b>");
+                    }
+                })
+                .catch(function() {});
+        }
     });
-    <?php if (@$_GET['update_location'] == 1) { ?>
-    var vendorsRef = database.collection('vendors');
-    vendorsRef.get().then(async function(vendorsSnapshots) {
-        vendorsSnapshots.forEach((doc) => {
-            vendorRate = doc.data();
-            if (vendorRate.g != undefined) {
-                if (vendorRate.g.geopoint._longitude && vendorRate.g.geopoint._latitude) {
-                    coordinates = new firebase.firestore.GeoPoint(vendorRate.g.geopoint._latitude,
-                        vendorRate.g.geopoint._longitude);
-                    try {
-                        geoFirestore.collection('vendors').doc(vendorRate.id).update({
-                            'coordinates': coordinates
-                        }).then(() => {
-                            console.log('Provided document has been updated in Firestore');
-                        }, (error) => {
-                            console.log('Error: ' + error);
-                        });
-                    } catch (err) {}
-                }
+    $(".user-logout-btn").click(function() {
+        var logoutURL = "{{ route('logout') }}";
+        $.ajax({
+            type: 'POST',
+            url: logoutURL,
+            data: {},
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+            success: function(data1) {
+                if (data1.logoutuser) { window.location = "{{ route('login') }}"; }
             }
         });
     });
-    <?php } ?>
 </script>
 <script type="text/javascript" src="{{ asset('js/rocket-loader.min.js') }}"></script>
 <script type="text/javascript" src="{{ asset('https://static.cloudflareinsights.com/beacon.min.js') }}"></script>
 <?php if (Auth::user()) { ?>
 <script type="text/javascript">
-    var orderAcceptedSubject = '';
-    var orderAcceptedMsg = '';
-    var orderRejectedSubject = '';
-    var orderRejectedMsg = '';
-    var orderCompletedSubject = '';
-    var orderCompletedMsg = '';
-    var takeAwayOrderCompletedSubject = '';
-    var takeAwayOrderCompletedMsg = '';
-    var driverAcceptedSubject = '';
-    var driverAcceptedMsg = '';
-    var dineInAcceptedSubject = '';
-    var dineInAcceptedMsg = '';
-    var dineInRejectedSubject = '';
-    var dineInRejectedMsg = '';
-    var database = firebase.firestore();
-    database.collection('dynamic_notification').get().then(async function(snapshot) {
-        if (snapshot.docs.length > 0) {
-            snapshot.docs.map(async (listval) => {
-                val = listval.data();
-                if (val.type == "driver_accepted") {
-                    driverAcceptedSubject = val.subject;
-                    driverAcceptedMsg = val.message;
-                } else if (val.type == "restaurant_rejected") {
-                    orderRejectedSubject = val.subject;
-                    orderRejectedMsg = val.message;
-                } else if (val.type == "takeaway_completed") {
-                    takeAwayOrderCompletedSubject = val.subject;
-                    takeAwayOrderCompletedMsg = val.message;
-                } else if (val.type == "driver_completed") {
-                    orderCompletedSubject = val.subject;
-                    orderCompletedMsg = val.message;
-                } else if (val.type == "restaurant_accepted") {
-                    orderAcceptedSubject = val.subject;
-                    orderAcceptedMsg = val.message;
-                } else if (val.type == "dinein_accepted") {
-                    dineInAcceptedSubject = val.subject;
-                    dineInAcceptedMsg = val.message;
-                } else if (val.type == "dinein_canceled") {
-                    dineInRejectedSubject = val.subject;
-                    dineInRejectedMsg = val.message;
-                }
-            });
-        }
-    });
+    var dn = (typeof FOOTER_DATA !== 'undefined' && FOOTER_DATA.dynamic_notification) ? FOOTER_DATA.dynamic_notification : {};
+    var orderAcceptedSubject = (dn.restaurant_accepted && dn.restaurant_accepted.subject) || '';
+    var orderAcceptedMsg = (dn.restaurant_accepted && dn.restaurant_accepted.message) || '';
+    var orderRejectedSubject = (dn.restaurant_rejected && dn.restaurant_rejected.subject) || '';
+    var orderRejectedMsg = (dn.restaurant_rejected && dn.restaurant_rejected.message) || '';
+    var orderCompletedSubject = (dn.driver_completed && dn.driver_completed.subject) || '';
+    var orderCompletedMsg = (dn.driver_completed && dn.driver_completed.message) || '';
+    var takeAwayOrderCompletedSubject = (dn.takeaway_completed && dn.takeaway_completed.subject) || '';
+    var takeAwayOrderCompletedMsg = (dn.takeaway_completed && dn.takeaway_completed.message) || '';
+    var driverAcceptedSubject = (dn.driver_accepted && dn.driver_accepted.subject) || '';
+    var driverAcceptedMsg = (dn.driver_accepted && dn.driver_accepted.message) || '';
+    var dineInAcceptedSubject = (dn.dinein_accepted && dn.dinein_accepted.subject) || '';
+    var dineInAcceptedMsg = (dn.dinein_accepted && dn.dinein_accepted.message) || '';
+    var dineInRejectedSubject = (dn.dinein_canceled && dn.dinein_canceled.subject) || '';
+    var dineInRejectedMsg = (dn.dinein_canceled && dn.dinein_canceled.message) || '';
     var route1 = '<?php echo route('my_order'); ?>';
-    var pageloadded = 0;
-    database.collection('restaurant_orders').where('author.id', "==", cuser_id).onSnapshot(function(doc) {
-        if (pageloadded) {
-            doc.docChanges().forEach(function(change) {
-                var val = change.doc.data();
-                if (change.type == "modified") {
-                    if (val.status == "Order Completed" && val.takeAway == true || val.takeAway ==
-                        'true') {
-                        $('.order_completed_subject').text(takeAwayOrderCompletedSubject);
-                        $('#order_completed_msg').text(takeAwayOrderCompletedMsg);
-                        $("#notification_order_complete_id").trigger("click");
-                    } else if (val.status == "Order Completed" && val.takeAway == false || val
-                        .takeAway == 'false') {
-                        $('.order_completed_subject').text(orderCompletedSubject);
-                        $('#order_completed_msg').text(orderCompletedMsg);
-                        $("#notification_order_complete_id").trigger("click");
-                    } else if (val.status == "Order Accepted") {
-                        title = '';
-                        if (val.vendor.title) {
-                            title = val.vendor.title;
-                        }
-                        $("#restaurnat_name").text(orderAcceptedMsg);
-                        $('.order_accepted_subject').text(orderAcceptedSubject);
-                        if (route1) {
-                            $("#notification_accepted_order_by_restaurant_a").attr("href", route1);
-                        }
-                        $("#notification_accepted_order_by_restaurant_id").trigger("click");
-                    } else if (val.status == "Driver Accepted") {
-                        var driverName = '';
-                        if (val.driver && val.driver.firstName) {
-                            driverName = val.driver.firstName;
-                        }
-                        $("#np_accept_name").text(driverAcceptedMsg);
-                        $('.driver_accepted_subject').text(driverAcceptedSubject);
-                        if (route1) {
-                            $("#notification_accepted_a").attr("href", route1.replace(':id', val.id));
-                        }
-                        $("#notification_accepted_order").modal('show');
-                        $("#notification_accepted_order_id").trigger("click");
-                    } else if (val.status == "Order Rejected") {
-                        var title = '';
-                        if (val.vendor.title) {
-                            title = val.vendor.title;
-                        }
-                        $("#restaurnat_name_1").text(orderRejectedMsg);
-                        $('.restaurant_rejected_order').text(orderRejectedSubject);
-                        if (route1) {
-                            $("#notification_rejected_order_by_restaurant_a").attr("href", route1);
-                        }
-                        $("#notification_rejected_order_by_restaurant_id").trigger("click");
-                    }
-                }
-            });
-        } else {
-            pageloadded = 1;
-        }
-    });
     var route2 = '<?php echo route('my_dinein'); ?>';
-    var pageloadded_dining = 0;
-    database.collection('booked_table').where('author.id', "==", cuser_id).onSnapshot(function(doc) {
-        if (pageloadded_dining) {
-            doc.docChanges().forEach(function(change) {
-                var val = change.doc.data();
-                if (change.type == "modified") {
-                    if (val.status == "Order Accepted") {
-                        var title = '';
-                        if (val.vendor.title) {
-                            title = val.vendor.title;
-                        }
-                        $("#restaurnat_name_dining").text(dineInAcceptedMsg);
-                        $('.dinein_accepted').text(dineInAcceptedSubject);
-                        if (route1) {
-                            $("#notification_accepted_dining_by_restaurant_a").attr("href", route2);
-                        }
-                        $("#notification_accepted_dining_by_restaurant_id").trigger("click");
-                    } else if (val.status == "Order Rejected") {
-                        var title = '';
-                        if (val.vendor.title) {
-                            title = val.vendor.title;
-                        }
-                        $("#restaurnat_name_dining_rejected").text(dineInRejectedMsg);
-                        $('.dinein_rejected').text(dineInRejectedSubject);
-                        if (route1) {
-                            $("#notification_rejected_dining_by_restaurant_a").attr("href", route2);
-                        }
-                        $("#notification_rejected_dining_by_restaurant_id").trigger("click");
-                    }
-                }
-            });
-        } else {
-            pageloadded_dining = 1;
-        }
-    });
     /* async function getCurrentLocationAddress1() {
         var geocoder = new google.maps.Geocoder();
         navigator.geolocation.getCurrentPosition(async function (position) {
@@ -1551,54 +1172,26 @@
         var country = $("#address_country").val();
         var postalCode = $("#address_zipcode").val();
         var full_address = '';
+        setCookie('address_name1', line1, 365);
+        setCookie('address_name2', line2, 365);
+        setCookie('address_lat', jQuery("#address_lat").val(), 365);
+        setCookie('address_lng', jQuery("#address_lng").val(), 365);
+        setCookie('address_zip', postalCode, 365);
+        setCookie('address_city', city, 365);
+        setCookie('address_country', country, 365);
+        if (line1 != "") full_address = line1;
+        if (line2 != "") full_address = full_address + ',' + line2;
+        if (postalCode != "") full_address = full_address + ',' + postalCode;
+        if (city != "") full_address = full_address + ',' + city;
+        if (country != "") full_address = full_address + ',' + country;
+        setCookie('address_name', full_address, 365);
         if (cuser_id != "") {
-            userDetailsRef.get().then(async function (userSnapshots) {
-                var userDetails = userSnapshots.docs[0].data();
-                if (userDetails.hasOwnProperty('shippingAddress')) {
-                    var shippingAddress = userDetails.shippingAddress;
-                    shippingAddress.line1 = $("#address_line1").val();
-                    shippingAddress.line2 = $("#address_line2").val();
-                    shippingAddress.city = $("#address_city").val();
-                    shippingAddress.country = $("#address_country").val();
-                    shippingAddress.postalCode = $("#address_zipcode").val();
-                } else {
-                    var shippingAddress = [];
-                    var shippingAddress = {
-                        "line1": line1,
-                        "line2": line2,
-                        "city": city,
-                        "country": country,
-                        "postalCode": postalCode
-                    };
-                }
-                setCookie('address_name1', line1, 365);
-                setCookie('address_name2', line2, 365);
-                setCookie('address_lat', jQuery("#address_lat").val(), 365);
-                setCookie('address_lng', jQuery("#address_lng").val(), 365);
-                setCookie('address_zip', postalCode, 365);
-                setCookie('address_city', city, 365);
-                setCookie('address_country', country, 365);
-                if (line1 != "") {
-                    full_address = line1;
-                }
-                if (line2 != "") {
-                    full_address = full_address + ',' + line2;
-                }
-                if (postalCode != "") {
-                    full_address = full_address + ',' + postalCode;
-                }
-                if (city != "") {
-                    full_address = full_address + ',' + city;
-                }
-                if (country != "") {
-                    full_address = full_address + ',' + country;
-                }
-                setCookie('address_name', full_address, 365);
-                database.collection('users').doc(cuser_id).update({'shippingAddress': shippingAddress}).then(function (result) {
-                    $('#close_button').trigger("click");
-                    location.reload();
-                });
-            });
+            fetch(FOOTER_API_BASE + '/shipping-address', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'), 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ line1: line1, line2: line2, city: city, country: country, postalCode: postalCode })
+            }).then(function() { $('#close_button').trigger("click"); location.reload(); }).catch(function() { $('#close_button').trigger("click"); location.reload(); });
         } else {
             setCookie('address_name1', line1, 365);
             setCookie('address_name2', line2, 365);
@@ -1627,25 +1220,14 @@
             location.reload();
         }
     } */
-    var email_templates = database.collection('email_templates').where('type', '==', 'new_order_placed');
-    var emailTemplatesData = null;
-    var currentCurrency = "";
-    var currencyAtRight = false;
-    var decimal_degits = 0;
-    var refCurrency = database.collection('currencies').where('isActive', '==', true);
-    refCurrency.get().then(async function(snapshots) {
-        var currencyData = snapshots.docs[0].data();
-        currentCurrency = currencyData.symbol;
-        currencyAtRight = currencyData.symbolAtRight;
-        if (currencyData.decimal_degits) {
-            decimal_degits = currencyData.decimal_degits;
-        }
-    });
+    var emailTemplatesData = (typeof FOOTER_DATA !== 'undefined' && FOOTER_DATA.emailTemplate) ? FOOTER_DATA.emailTemplate : null;
+    var currencyData = (typeof FOOTER_DATA !== 'undefined' && FOOTER_DATA.currency) ? FOOTER_DATA.currency : {};
+    var currentCurrency = currencyData.symbol || "";
+    var currencyAtRight = !!currencyData.symbolAtRight;
+    var decimal_degits = currencyData.decimal_degits || 0;
     async function sendMailData(userEmail, userName, orderId, address, paymentMethod, products, couponCode, discount,
         specialDiscount, taxSetting, deliveryCharge, tipAmount) {
-        await email_templates.get().then(async function(snapshots) {
-            emailTemplatesData = snapshots.docs[0].data();
-        });
+        if (!emailTemplatesData) emailTemplatesData = (typeof FOOTER_DATA !== 'undefined' && FOOTER_DATA.emailTemplate) ? FOOTER_DATA.emailTemplate : {};
         var formattedDate = new Date();
         var month = formattedDate.getMonth() + 1;
         var day = formattedDate.getDate();

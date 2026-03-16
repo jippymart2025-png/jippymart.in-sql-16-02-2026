@@ -5,6 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 
+<!-- Favicon - Always present for dynamic updates -->
+<link rel="icon" type="image/png" id="favicon-link" href="<?php echo !empty(@$_COOKIE['favicon']) ? str_replace('images/','images%2F',@$_COOKIE['favicon']) : asset('favicon.ico'); ?>">
+
 @if(isset($seoData))
     <!-- SEO Meta Tags -->
     @include('partials.seo')
@@ -12,7 +15,6 @@
     <!-- Fallback Meta Tags -->
     <meta name="description" content="<?php echo @$_COOKIE['application_name']; ?>">
     <meta name="author" content="<?php echo @$_COOKIE['application_name']; ?>">
-    <link rel="icon" type="image/png" href="<?php echo str_replace('images/','images%2F',@$_COOKIE['favicon']); ?>">
     <title><?php echo @$_COOKIE['meta_title']; ?></title>
 @endif
 <!-- jQuery FIRST -->

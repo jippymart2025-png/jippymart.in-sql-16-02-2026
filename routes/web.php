@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Route;
 
 | Here is where you can register web routes for your application. These
 
+
 | routes are loaded by the RouteServiceProvider within a group which
 
 | contains the "web" middleware group. Now create something great!
@@ -61,7 +62,7 @@ Route::get('googlee8775aee3a719706.html', function () {
 });
 
 
-Route::get('set-location', [App\Http\Controllers\HomeController::class, 'setLocation'])->name('set-location');
+//Route::get('set-location', [App\Http\Controllers\HomeController::class, 'setLocation'])->name('set-location');
 
 // Additional Customer Routes with SEO (keeping original homepage)
 Route::get('/about', [App\Http\Controllers\Customer\PageController::class, 'about'])->name('customer.about');
@@ -69,7 +70,7 @@ Route::get('/contact', [App\Http\Controllers\Customer\PageController::class, 'co
 Route::get('/privacy', [App\Http\Controllers\Customer\PageController::class, 'privacy'])->name('customer.privacy');
 Route::get('/terms', [App\Http\Controllers\Customer\PageController::class, 'terms'])->name('customer.terms');
 Route::get('/faq', [App\Http\Controllers\Customer\PageController::class, 'faq'])->name('customer.faq');
-Route::get('/offers', [App\Http\Controllers\Customer\PageController::class, 'offers'])->name('customer.offers');
+//Route::get('/offers', [App\Http\Controllers\Customer\PageController::class, 'offers'])->name('customer.offers');
 
 
 // Web OTP Authentication Routes
@@ -151,7 +152,8 @@ Route::get('icon-test', function () {
 Route::get('category/{id}', [App\Http\Controllers\RestaurantController::class, 'categoryDetail'])->name('category_detail');
 
 Route::get('restaurant', [App\Http\Controllers\RestaurantController::class, 'index'])->name('restaurant');
-Route::get('restaurant/{id}/{restaurant_slug}/{zone_slug}', [App\Http\Controllers\RestaurantController::class, 'show'])->name('restaurant.show');
+//Route::get('restaurant/{id}/{zone_slug}/{restaurant_slug}', [App\Http\Controllers\RestaurantController::class, 'show'])->name('restaurant.show');
+Route::get('/restaurant/{zone_slug}/{restaurant_slug}', [RestaurantController::class, 'show'])->name('restaurant.show');
 
 // Deep link handlers for mobile app
 Route::get('restaurant/{id}', [App\Http\Controllers\ProductController::class, 'deepLinkHandler'])->name('restaurant.deep');
@@ -184,6 +186,8 @@ Route::post('change-quantity-cart', [App\Http\Controllers\ProductController::cla
 Route::post('apply-coupon', [App\Http\Controllers\ProductController::class, 'applyCoupon'])->name('apply-coupon');
 
 Route::get('checkout', [App\Http\Controllers\CheckoutController::class, 'checkout'])->name('checkout');
+Route::post('checkout/validate-coupon', [App\Http\Controllers\CheckoutController::class, 'validateCoupon'])->name('checkout.validate-coupon');
+Route::post('checkout/place-order', [App\Http\Controllers\CheckoutController::class, 'placeOrder'])->name('checkout.place-order');
 
 Route::post('order-complete', [App\Http\Controllers\ProductController::class, 'orderComplete'])->name('order-complete');
 
@@ -215,6 +219,7 @@ Route::get('notify', [App\Http\Controllers\CheckoutController::class, 'notify'])
 Route::get('transactions', [App\Http\Controllers\TransactionController::class, 'index'])->name('transactions');
 
 Route::get('/offers', [App\Http\Controllers\OffersController::class, 'index'])->name('offers');
+Route::get('/offers/coupons', [App\Http\Controllers\OffersController::class, 'getCoupons'])->name('offers.coupons');
 
 // Profile routes with Firebase sync
 Route::middleware('auth')->group(function() {
@@ -224,15 +229,25 @@ Route::middleware('auth')->group(function() {
     Route::get('/profile/get-data', [App\Http\Controllers\ProfileController::class, 'getUserData'])->name('profile.get.data');
 });
 
-Route::get('favorite-stores', [FavoritesController::class, 'index'])->name('favorites');
+Route::middleware('auth')->group(function () {
+    Route::get('favorite-stores', [FavoritesController::class, 'index'])->name('favorites');
+    Route::get('favorite-products', [FavoritesController::class, 'favProduct'])->name('favorites.product');
 
-Route::get('favorite-products', [FavoritesController::class, 'favProduct'])->name('favorites.product');
+    // Favorites API (MySQL-backed, replaces Firebase favorite_restaurant and favorite_item)
+    Route::get('favorites/vendors', [FavoritesController::class, 'listVendors'])->name('favorites.vendors.list');
+    Route::post('favorites/vendors/remove', [FavoritesController::class, 'removeVendor'])->name('favorites.vendors.remove');
+    Route::post('favorites/vendors/toggle', [FavoritesController::class, 'toggleVendor'])->name('favorites.vendors.toggle');
+    Route::get('favorites/products', [FavoritesController::class, 'listProducts'])->name('favorites.products.list');
+    Route::post('favorites/products/remove', [FavoritesController::class, 'removeProduct'])->name('favorites.products.remove');
+    Route::post('favorites/products/toggle', [FavoritesController::class, 'toggleProduct'])->name('favorites.products.toggle');
+});
 
 Route::get('/faq', [App\Http\Controllers\FaqController::class, 'index'])->name('faq');
 
 Route::get('restaurants/category/{id}', [App\Http\Controllers\AllRestaurantsController::class, 'RestaurantsbyCategory'])->name('RestaurantsbyCategory');
 
 Route::get('/restaurants', [App\Http\Controllers\AllRestaurantsController::class, 'index'])->name('restaurants');
+Route::get('/restaurants/vendors', [App\Http\Controllers\AllRestaurantsController::class, 'getVendors'])->name('all-restaurants.vendors');
 
 Route::get('/dineinRestaurants', [App\Http\Controllers\DiveinRestaurantController::class, 'index'])->name('dineinRestaurants');
 
@@ -291,8 +306,40 @@ Route::post('giftcard-stripepayment', [App\Http\Controllers\GiftCardController::
 Route::post('giftcard-paypalpayment', [App\Http\Controllers\GiftCardController::class, 'processPaypalPayment'])->name('giftcard.paypalpayment');
 
 Route::get('delivery-address', [App\Http\Controllers\DeliveryAddressController::class, 'index'])->name('delivery-address.index');
+Route::post('delivery-address/save', [App\Http\Controllers\DeliveryAddressController::class, 'save'])->name('delivery-address.save');
+Route::post('delivery-address/default', [App\Http\Controllers\DeliveryAddressController::class, 'markDefault'])->name('delivery-address.default');
+Route::post('delivery-address/delete', [App\Http\Controllers\DeliveryAddressController::class, 'delete'])->name('delivery-address.delete');
 
-Route::post('store-firebase-service', [App\Http\Controllers\HomeController::class, 'storeFirebaseService'])->name('store-firebase-service');
+// Home page API (MySQL-backed, replaces Firebase)
+Route::get('home-api/settings', [App\Http\Controllers\HomeApiController::class, 'getSettings'])->name('home-api.settings');
+Route::get('home-api/currency', [App\Http\Controllers\HomeApiController::class, 'getCurrency'])->name('home-api.currency');
+Route::get('home-api/zones', [App\Http\Controllers\HomeApiController::class, 'getZones'])->name('home-api.zones');
+Route::post('home-api/check-zone', [App\Http\Controllers\HomeApiController::class, 'checkZone'])->name('home-api.check-zone');
+Route::get('home-api/check-restaurant-zone', [App\Http\Controllers\HomeApiController::class, 'checkRestaurantZone'])->name('home-api.check-restaurant-zone');
+Route::get('home-api/banners', [App\Http\Controllers\HomeApiController::class, 'getBanners'])->name('home-api.banners');
+Route::get('home-api/categories', [App\Http\Controllers\HomeApiController::class, 'getCategories'])->name('home-api.categories');
+Route::get('home-api/vendors', [App\Http\Controllers\HomeApiController::class, 'getVendors'])->name('home-api.vendors');
+Route::get('home-api/vendors/popular', [App\Http\Controllers\HomeApiController::class, 'getPopularVendors'])->name('home-api.vendors.popular');
+Route::get('home-api/vendors/by-category', [App\Http\Controllers\HomeApiController::class, 'getVendorsByCategory'])->name('home-api.vendors.by-category');
+Route::get('home-api/category-has-stores', [App\Http\Controllers\HomeApiController::class, 'categoryHasStores'])->name('home-api.category-has-stores');
+Route::post('home-api/vendor-min-prices', [App\Http\Controllers\HomeApiController::class, 'getVendorMinPrices'])->name('home-api.vendor-min-prices');
+Route::get('home-api/vendor/{id}', [App\Http\Controllers\HomeApiController::class, 'getVendorDetails'])->name('home-api.vendor-details');
+Route::get('home-api/coupons-by-vendor', [App\Http\Controllers\HomeApiController::class, 'getCouponsByVendor'])->name('home-api.coupons-by-vendor');
+Route::get('home-api/expired-vendors', [App\Http\Controllers\HomeApiController::class, 'getExpiredVendors'])->name('home-api.expired-vendors');
+Route::get('home-api/vendor-ids-in-zone', [App\Http\Controllers\HomeApiController::class, 'getVendorIdsInZone'])->name('home-api.vendor-ids-in-zone');
+Route::get('home-api/products-in-zone', [App\Http\Controllers\HomeApiController::class, 'getProductsInZone'])->name('home-api.products-in-zone');
+
+// Product list page API (MySQL-backed, replaces Firebase)
+Route::get('product-list-api/category-title', [App\Http\Controllers\ProductController::class, 'getCategoryTitle'])->name('product-list-api.category-title');
+Route::get('product-list-api/categories', [App\Http\Controllers\ProductController::class, 'getCategoriesForList'])->name('product-list-api.categories');
+Route::get('product-list-api/products', [App\Http\Controllers\ProductController::class, 'getProductsForList'])->name('product-list-api.products');
+
+// Footer API (MySQL-backed, replaces Firebase in footer)
+Route::get('footer-api/settings', [App\Http\Controllers\FooterApiController::class, 'getSettings'])->name('footer-api.settings');
+Route::get('footer-api/vendor-commission/{vendorId}', [App\Http\Controllers\FooterApiController::class, 'getVendorCommission'])->name('footer-api.vendor-commission');
+Route::get('footer-api/user-profile', [App\Http\Controllers\FooterApiController::class, 'getUserProfile'])->middleware('auth')->name('footer-api.user-profile');
+Route::get('footer-api/referral-code', [App\Http\Controllers\FooterApiController::class, 'getReferralCode'])->middleware('auth')->name('footer-api.referral-code');
+Route::post('footer-api/shipping-address', [App\Http\Controllers\FooterApiController::class, 'updateShippingAddress'])->middleware('auth')->name('footer-api.shipping-address');
 
 Route::post('remove-coupon', [App\Http\Controllers\ProductController::class, 'removeCoupon'])->name('remove-coupon');
 
@@ -954,6 +1001,8 @@ Route::get('/debug-session-delivery', function () {
 
 Route::prefix('mart')->group(function () {
     Route::get('/', [MartController::class, 'index'])->name('mart.index');
+    // Zone availability check for Mart (POST to avoid conflict with mart/{id} deep link)
+    Route::post('/check-zone', [MartController::class, 'checkZone'])->name('mart.check.zone');
     Route::get('/all-items', [MartController::class, 'allItems'])->name('mart.all.items');
     Route::get('/items-by-category', function () {
         return view('mart.item-by-category');
@@ -969,3 +1018,8 @@ Route::prefix('mart')->group(function () {
     Route::delete('/cart/clear', [App\Http\Controllers\MartCartController::class, 'clearCart'])->name('mart.cart.clear');
 });
 
+Route::get('/growthpartnerprogram', function () { return view('emergentagent');
+});
+Route::get('/growthpartnerprogram/terms-and-conditions', function () { return view('Terms');})->name('terms');
+
+Route::get('/growthpartnerprogram/privacy-policy', function () {return view('Privacy');})->name('privacy');

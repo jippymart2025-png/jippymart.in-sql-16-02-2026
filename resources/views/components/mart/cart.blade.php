@@ -42,7 +42,7 @@
                       clip-rule="evenodd"/>
             </svg> &nbsp;&nbsp; <span x-text="deliveryChargeDisplay.main_text"></span> auto applied on this order!
         </div>
-        
+
         <!-- Delivery Charge Notice for non-free delivery -->
         <div x-show="deliveryChargeDisplay.type !== 'free_delivery' && deliveryCharge > 0" class="p-3 bg-blue-50 flex items-center text-sm text-blue-700 rounded-b-lg">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-6">
@@ -76,7 +76,7 @@
                                 <h3 class="text-sm font-semibold text-gray-800" x-text="item.name"></h3>
                                 <p class="text-xs text-gray-500" x-text="item.subcategoryTitle"></p>
                                 <p class="text-xs text-gray-500" x-text="item.grams || '1 Piece'"></p>
-                                
+
                                 <!-- Price and Savings -->
                                 <div class="flex items-center gap-2 mt-1">
                                     <span class="text-sm font-semibold text-green-700">
@@ -110,7 +110,7 @@
                         </div>
                     </div>
                 </template>
-                
+
                 <!-- Empty Cart Message -->
                 <div x-show="cartItems.length === 0" class="text-center py-8">
                     <div class="text-gray-400 mb-4">
@@ -169,22 +169,22 @@
 
                 <x-mart.coupon />
 
-                <!-- Bag Option -->
-                <div class="bg-white border rounded-lg p-4 flex items-center justify-between">
-                    <div class="flex items-center space-x-3">
-                        <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">🌱</div>
-                        <div>
-                            <p class="font-medium text-gray-800">I don’t need a paper bag!</p>
-                            <p class="text-xs text-gray-500">You have opted for no bag delivery</p>
-                        </div>
-                    </div>
-                    <button @click="bag = !bag"
-                            class="relative w-12 h-6 flex items-center rounded-full transition"
-                            :class="bag ? 'bg-green-500' : 'bg-gray-300'">
-                        <span class="absolute left-1 w-4 h-4 bg-white rounded-full transition"
-                              :class="bag ? 'translate-x-6' : 'translate-x-0'"></span>
-                    </button>
-                </div>
+{{--                <!-- Bag Option -->--}}
+{{--                <div class="bg-white border rounded-lg p-4 flex items-center justify-between">--}}
+{{--                    <div class="flex items-center space-x-3">--}}
+{{--                        <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">🌱</div>--}}
+{{--                        <div>--}}
+{{--                            <p class="font-medium text-gray-800">I don’t need a paper bag!</p>--}}
+{{--                            <p class="text-xs text-gray-500">You have opted for no bag delivery</p>--}}
+{{--                        </div>--}}
+{{--                    </div>--}}
+{{--                    <button @click="bag = !bag"--}}
+{{--                            class="relative w-12 h-6 flex items-center rounded-full transition"--}}
+{{--                            :class="bag ? 'bg-green-500' : 'bg-gray-300'">--}}
+{{--                        <span class="absolute left-1 w-4 h-4 bg-white rounded-full transition"--}}
+{{--                              :class="bag ? 'translate-x-6' : 'translate-x-0'"></span>--}}
+{{--                    </button>--}}
+{{--                </div>--}}
 
                 <div x-data="{ showSummary: false }" class="bg-white border rounded-xl shadow-sm overflow-hidden">
 
@@ -253,12 +253,12 @@
                             <span>SGST (5%)</span>
                             <span>₹<span x-text="sgst.toFixed(2)"></span></span>
                         </div>
-                        
+
                         <div class="flex justify-between">
                             <span>GST (18%)</span>
                             <span>₹<span x-text="gst.toFixed(2)"></span></span>
                         </div>
-                        
+
                         <div class="flex justify-between font-semibold">
                             <span>Total Tax</span>
                             <span>₹<span x-text="totalTax.toFixed(2)"></span></span>
@@ -357,8 +357,8 @@
 
                             <!-- Custom Tip -->
                             <div class="space-y-2">
-                                <input type="number" 
-                                       min="1" 
+                                <input type="number"
+                                       min="1"
                                        max="100"
                                        placeholder="Enter custom tip amount"
                                        x-model="customTipAmount"
@@ -399,20 +399,20 @@
 
 
                 <!-- GST Invoice -->
-                <div class="bg-[#E8F8DB] border border-[#007F73] rounded-lg p-4 flex items-center justify-between">
-                    <div>
-                        <p class="font-medium text-[#007F73]">Get GST Invoice</p>
-                        <p class="text-xs text-gray-600">Claim upto 28% with the GST Invoice</p>
-                    </div>
-                    <button class="text-gray-400">✎</button>
-                </div>
+{{--                <div class="bg-[#E8F8DB] border border-[#007F73] rounded-lg p-4 flex items-center justify-between">--}}
+{{--                    <div>--}}
+{{--                        <p class="font-medium text-[#007F73]">Get GST Invoice</p>--}}
+{{--                        <p class="text-xs text-gray-600">Claim upto 28% with the GST Invoice</p>--}}
+{{--                    </div>--}}
+{{--                    <button class="text-gray-400">✎</button>--}}
+{{--                </div>--}}
 
-                <!-- Ordering Info -->
-                <div class="bg-white border rounded-lg p-4">
-                    <p class="text-sm text-gray-600">Ordering for <span class="text-[#007F73] font-medium">Jerry</span>,
-                        7092936243</p>
-                    <button class="text-xs text-[#007F73] mt-1">Edit</button>
-                </div>
+{{--                <!-- Ordering Info -->--}}
+{{--                <div class="bg-white border rounded-lg p-4">--}}
+{{--                    <p class="text-sm text-gray-600">Ordering for <span class="text-[#007F73] font-medium">Jerry</span>,--}}
+{{--                        7092936243</p>--}}
+{{--                    <button class="text-xs text-[#007F73] mt-1">Edit</button>--}}
+{{--                </div>--}}
             </div>
         </div>
 
@@ -433,7 +433,7 @@
                     <p class="text-sm text-yellow-800" x-text="minimumOrderMessage"></p>
                 </div>
             </div>
-            
+
             <button
                 :disabled="!isMinimumOrderMet"
                 :class="isMinimumOrderMet ? 'bg-[#007F73] hover:bg-[#005f56]' : 'bg-gray-400 cursor-not-allowed'"
@@ -513,41 +513,31 @@
             }
         };
 
-        // Load Mart Delivery Settings from Firebase
+        // Load Mart Delivery Settings from MySQL-backed API (/api/delivery-settings)
         async function loadMartDeliverySettings() {
             try {
-                // Load from mart_settings collection
-                const martSettingsRef = database.collection('mart_settings').doc('delivery_settings');
-                const martSettingsDoc = await martSettingsRef.get();
-                
-                if (martSettingsDoc.exists) {
-                    const martData = martSettingsDoc.data();
-                    martDeliverySettings = {
-                        min_order_value: martData.min_order_value || 99,
-                        free_delivery_threshold: martData.free_delivery_threshold || 199,
-                        min_order_message: martData.min_order_message || "Min Item value is ₹99"
-                    };
-                }
+                const response = await fetch('/api/delivery-settings');
+                const data = await response.json();
 
-                // Load from settings collection (DeliveryCharge document)
-                const deliveryChargeRef = database.collection('settings').doc('DeliveryCharge');
-                const deliveryChargeDoc = await deliveryChargeRef.get();
-                
-                if (deliveryChargeDoc.exists) {
-                    const deliveryData = deliveryChargeDoc.data();
+                if (data && data.success && data.data) {
+                    const s = data.data;
                     martDeliverySettings = {
                         ...martDeliverySettings,
-                        base_delivery_charge: deliveryData.base_delivery_charge || 23,
-                        free_delivery_distance_km: deliveryData.free_delivery_distance_km || 5,
-                        per_km_charge_above_free_distance: deliveryData.per_km_charge_above_free_distance || 7,
-                        item_total_threshold: deliveryData.item_total_threshold || 199
+                        base_delivery_charge: s.base_delivery_charge ?? martDeliverySettings.base_delivery_charge,
+                        free_delivery_distance_km: s.free_delivery_distance_km ?? martDeliverySettings.free_delivery_distance_km,
+                        per_km_charge_above_free_distance: s.per_km_charge_above_free_distance ?? martDeliverySettings.per_km_charge_above_free_distance,
+                        item_total_threshold: s.item_total_threshold ?? martDeliverySettings.item_total_threshold,
+                        // Keep existing defaults for these (or override here later if you add them to API)
+                        min_order_value: martDeliverySettings.min_order_value,
+                        free_delivery_threshold: martDeliverySettings.free_delivery_threshold,
+                        min_order_message: martDeliverySettings.min_order_message
                     };
                 }
 
-                console.log('Loaded mart delivery settings:', martDeliverySettings);
+                console.log('Loaded mart delivery settings from API:', martDeliverySettings);
             } catch (error) {
                 console.error('Error loading mart delivery settings:', error);
-                // Use default settings if Firebase fails
+                // Use default settings if API fails
             }
         }
 
@@ -556,13 +546,13 @@
             calculateTax(itemTotal, deliveryCharge) {
                 // SGST = 5% of item total (before any discounts)
                 const sgst = (itemTotal * 5) / 100;
-                
+
                 // GST = 18% of delivery charge
                 const gst = (deliveryCharge * 18) / 100;
-                
+
                 // Total tax = SGST + GST
                 const totalTax = sgst + gst;
-                
+
                 return {
                     sgst: sgst,
                     gst: gst,
@@ -639,7 +629,7 @@
 
             getUIComponents(originalFee, actualFee, isFreeDelivery) {
                 const savings = originalFee - actualFee;
-                
+
                 if (savings === 0) {
                     return {
                         type: 'normal',
@@ -675,22 +665,22 @@
             deliveryChargeCalculation: null,
             tipAmount: parseFloat(localStorage.getItem('mart_tip_amount')) || 0,
             selectedTip: localStorage.getItem('mart_selected_tip') || null,
-            
+
             save() {
                 localStorage.setItem('cartItems', JSON.stringify(this.items));
                 localStorage.setItem('appliedCoupon', JSON.stringify(this.appliedCoupon));
                 localStorage.setItem('mart_tip_amount', this.tipAmount.toString());
                 localStorage.setItem('mart_selected_tip', this.selectedTip || '');
             },
-            
+
             get grandTotal() {
                 return Object.values(this.items).reduce((sum, item) => sum + (item.price * item.quantity), 0);
             },
-            
+
             get originalTotal() {
                 return this.grandTotal;
             },
-            
+
             get finalTotal() {
                 let total = this.grandTotal;
                 if (this.appliedCoupon) {
@@ -698,46 +688,46 @@
                 }
                 return total;
             },
-            
+
             get deliveryCharge() {
                 if (!this.deliveryChargeCalculation) {
                     this.deliveryChargeCalculation = deliveryChargeService.calculateDeliveryCharge(
-                        this.finalTotal, 
-                        this.deliveryDistance, 
+                        this.finalTotal,
+                        this.deliveryDistance,
                         this.deliverySettings
                     );
                 }
                 return this.deliveryChargeCalculation.actual_fee;
             },
-            
+
             get taxCalculation() {
                 return taxService.calculateTax(this.grandTotal, this.deliveryCharge);
             },
-            
+
             get totalTax() {
                 return this.taxCalculation.total_tax;
             },
-            
+
             get sgst() {
                 return this.taxCalculation.sgst;
             },
-            
+
             get gst() {
                 return this.taxCalculation.gst;
             },
-            
+
             get totalWithDelivery() {
                 return this.finalTotal + this.deliveryCharge;
             },
-            
+
             get totalWithDeliveryAndTax() {
                 return this.finalTotal + this.deliveryCharge + this.totalTax;
             },
-            
+
             get isMinimumOrderMet() {
                 return this.finalTotal >= this.deliverySettings.min_order_value;
             },
-            
+
             get minimumOrderMessage() {
                 if (!this.isMinimumOrderMet) {
                     const remaining = this.deliverySettings.min_order_value - this.finalTotal;
@@ -745,35 +735,35 @@
                 }
                 return null;
             },
-            
+
             get totalWithDeliveryTaxAndTip() {
                 return this.finalTotal + this.deliveryCharge + this.totalTax + this.tipAmount;
             },
-            
+
             selectTip(amount) {
                 this.tipAmount = amount;
                 this.selectedTip = amount;
                 this.save();
             },
-            
+
             clearTip() {
                 this.tipAmount = 0;
                 this.selectedTip = null;
                 this.save();
             },
-            
+
             async applyCoupon(coupon) {
                 this.appliedCoupon = coupon;
                 this.save();
                 this.recalculateDeliveryCharge();
             },
-            
+
             async removeCoupon() {
                 this.appliedCoupon = null;
                 this.save();
                 this.recalculateDeliveryCharge();
             },
-            
+
             async applyCouponByCode(couponCode) {
                 const result = await martCouponService.applyCoupon(couponCode, this.finalTotal);
                 if (result.status) {
@@ -783,11 +773,11 @@
                     return { success: false, message: result.message };
                 }
             },
-            
+
             recalculateDeliveryCharge() {
                 this.deliveryChargeCalculation = deliveryChargeService.calculateDeliveryCharge(
-                    this.finalTotal, 
-                    this.deliveryDistance, 
+                    this.finalTotal,
+                    this.deliveryDistance,
                     this.deliverySettings
                 );
             }
@@ -826,15 +816,15 @@
             deliveryChargeCalculation: null,
             tipAmount: parseFloat(localStorage.getItem('mart_tip_amount')) || 0,
             selectedTip: localStorage.getItem('mart_selected_tip') || null,
-            
+
             get grandTotal() {
                 return this.cartItems.reduce((sum, item) => sum + ((item.disPrice || item.price) * item.quantity), 0);
             },
-            
+
             get originalTotal() {
                 return this.grandTotal;
             },
-            
+
             get finalTotal() {
                 let total = this.grandTotal;
                 if (this.appliedCoupon) {
@@ -842,46 +832,46 @@
                 }
                 return total;
             },
-            
+
             get deliveryCharge() {
                 if (!this.deliveryChargeCalculation) {
                     this.deliveryChargeCalculation = deliveryChargeService.calculateDeliveryCharge(
-                        this.finalTotal, 
-                        this.deliveryDistance, 
+                        this.finalTotal,
+                        this.deliveryDistance,
                         this.deliverySettings
                     );
                 }
                 return this.deliveryChargeCalculation.actual_fee;
             },
-            
+
             get taxCalculation() {
                 return taxService.calculateTax(this.grandTotal, this.deliveryCharge);
             },
-            
+
             get totalTax() {
                 return this.taxCalculation.total_tax;
             },
-            
+
             get sgst() {
                 return this.taxCalculation.sgst;
             },
-            
+
             get gst() {
                 return this.taxCalculation.gst;
             },
-            
+
             get totalWithDelivery() {
                 return this.finalTotal + this.deliveryCharge;
             },
-            
+
             get totalWithDeliveryAndTax() {
                 return this.finalTotal + this.deliveryCharge + this.totalTax;
             },
-            
+
             get isMinimumOrderMet() {
                 return this.finalTotal >= this.deliverySettings.min_order_value;
             },
-            
+
             get minimumOrderMessage() {
                 if (!this.isMinimumOrderMet) {
                     const remaining = this.deliverySettings.min_order_value - this.finalTotal;
@@ -889,61 +879,61 @@
                 }
                 return null;
             },
-            
+
             get totalWithDeliveryTaxAndTip() {
                 return this.finalTotal + this.deliveryCharge + this.totalTax + this.tipAmount;
             },
-            
+
             selectTip(amount) {
                 this.tipAmount = amount;
                 this.selectedTip = amount;
                 localStorage.setItem('mart_tip_amount', amount.toString());
                 localStorage.setItem('mart_selected_tip', amount.toString());
             },
-            
+
             clearTip() {
                 this.tipAmount = 0;
                 this.selectedTip = null;
                 localStorage.setItem('mart_tip_amount', '0');
                 localStorage.setItem('mart_selected_tip', '');
             },
-            
+
             get deliveryChargeDisplay() {
                 if (!this.deliveryChargeCalculation) {
                     this.deliveryChargeCalculation = deliveryChargeService.calculateDeliveryCharge(
-                        this.finalTotal, 
-                        this.deliveryDistance, 
+                        this.finalTotal,
+                        this.deliveryDistance,
                         this.deliverySettings
                     );
                 }
                 return this.deliveryChargeCalculation.ui_components;
             },
-            
+
             async init() {
                 // Load Firebase settings first
                 await loadMartDeliverySettings();
                 this.deliverySettings = martDeliverySettings;
-                
+
                 this.loadCartItems();
                 this.loadAppliedCoupon();
-                
+
                 // Listen for cart updates
                 window.addEventListener('cart-updated', () => {
                     this.loadCartItems();
                 });
-                
+
                 // Listen for coupon application events
                 window.addEventListener('coupon-applied', (event) => {
                     const coupon = event.detail.coupon;
                     this.applyCoupon(coupon);
                 });
-                
+
                 // Listen for cart open events
                 window.addEventListener('open-cart', () => {
                     this.cartOpen = true;
                 });
             },
-            
+
             loadCartItems() {
                 const cartData = localStorage.getItem('mart_cart');
                 if (cartData) {
@@ -958,25 +948,25 @@
                     this.cartItems = [];
                 }
             },
-            
+
             loadAppliedCoupon() {
                 const couponData = localStorage.getItem('appliedCoupon');
                 if (couponData) {
                     this.appliedCoupon = JSON.parse(couponData);
                 }
             },
-            
+
             increaseQuantity(itemId) {
                 const cartData = localStorage.getItem('mart_cart') || '{}';
                 const cart = JSON.parse(cartData);
-                
+
                 if (cart[itemId]) {
                     cart[itemId].quantity++;
                     localStorage.setItem('mart_cart', JSON.stringify(cart));
                     this.loadCartItems();
                     this.recalculateDeliveryCharge();
                     window.dispatchEvent(new CustomEvent('cart-updated'));
-                    
+
                     // Update the specific item in the cart items array for immediate UI update
                     const itemIndex = this.cartItems.findIndex(item => item.id === itemId);
                     if (itemIndex !== -1) {
@@ -986,11 +976,11 @@
                     }
                 }
             },
-            
+
             decreaseQuantity(itemId) {
                 const cartData = localStorage.getItem('mart_cart') || '{}';
                 const cart = JSON.parse(cartData);
-                
+
                 if (cart[itemId] && cart[itemId].quantity > 0) {
                     cart[itemId].quantity--;
                     if (cart[itemId].quantity === 0) {
@@ -1011,19 +1001,19 @@
                     window.dispatchEvent(new CustomEvent('cart-updated'));
                 }
             },
-            
+
             async applyCoupon(coupon) {
                 this.appliedCoupon = coupon;
                 localStorage.setItem('appliedCoupon', JSON.stringify(coupon));
                 this.recalculateDeliveryCharge();
             },
-            
+
             async removeCoupon() {
                 this.appliedCoupon = null;
                 localStorage.removeItem('appliedCoupon');
                 this.recalculateDeliveryCharge();
             },
-            
+
             async applyCouponByCode(couponCode) {
                 const result = await martCouponService.applyCoupon(couponCode, this.finalTotal);
                 if (result.status) {
@@ -1033,15 +1023,15 @@
                     return { success: false, message: result.message };
                 }
             },
-            
+
             recalculateDeliveryCharge() {
                 this.deliveryChargeCalculation = deliveryChargeService.calculateDeliveryCharge(
-                    this.finalTotal, 
-                    this.deliveryDistance, 
+                    this.finalTotal,
+                    this.deliveryDistance,
                     this.deliverySettings
                 );
             },
-            
+
             getCouponDescription(coupon) {
                 if (!coupon) return '';
                 if (coupon.discountType === 'Percentage') {

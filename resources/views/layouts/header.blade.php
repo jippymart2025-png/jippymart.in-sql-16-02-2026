@@ -1,4 +1,14 @@
 <meta name="csrf-token" content="{{ csrf_token() }}"/>
+<style>
+    /* Keep navbar visible when scrolling */
+    header.section-header {
+        position: sticky;
+        top: 0;
+        z-index: 1020;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+</style>
 <header class="section-header">
     <?php
     if (Session::get('takeawayOption') == 'true' || Session::get('takeawayOption') == true) {
@@ -14,7 +24,7 @@
     <script>
         const GOOGLE_MAP_KEY = 'AIzaSyCwGZ2HyUDONfY-qEUt4gzEXVZVIVYbO_E'; // Replace with your actual Google API key
     </script>
-    
+
     <!-- Cloudflare Rocket Loader compatibility -->
     <script data-cfasync="false">
         // Prevent Rocket Loader from interfering with critical scripts
@@ -25,7 +35,7 @@
                 }
             };
         }
-        
+
         // Add data-cfasync="false" to prevent Cloudflare from optimizing critical scripts
         document.addEventListener('DOMContentLoaded', function() {
             const criticalScripts = document.querySelectorAll('script[src*="maps.googleapis.com"], script[src*="firebase"], script[src*="slick"]');
@@ -85,23 +95,38 @@
             style.textContent = `
                 .dropdown-menu {
                     background-color: white !important;
-                    border: 1px solid #ddd !important;
-                    box-shadow: 0 2px 10px rgba(0,0,0,0.1) !important;
+                    border: 1px solid #f1f5f9 !important;
+                    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.15) !important;
                 }
                 .dropdown-item {
-                    color: #333 !important;
-                    background-color: white !important;
+                    color: #1f2933 !important;
+                    background-color: transparent !important;
+                    display: flex;
+                    align-items: center;
+                    gap: 0.5rem;
+                    font-weight: 500;
+                    padding-top: 0.6rem;
+                    padding-bottom: 0.6rem;
+                }
+                .dropdown-item i {
+                    font-size: 1.1rem;
+                    color: #4b5563;
                 }
                 .dropdown-item:hover {
-                    background-color: #f8f9fa !important;
-                    color: #333 !important;
+                    background-color: #f8fafc !important;
+                    color: #111827 !important;
                 }
                 .dropdown-header {
                     color: #6c757d !important;
                     background-color: white !important;
                 }
                 .dropdown-divider {
-                    border-top: 1px solid #e9ecef !important;
+                    border-top: 1px solid #e5e7eb !important;
+                }
+                /* Hide default Bootstrap caret; we use our own chevron icon */
+                #userDropdown::after {
+                    display: none !important;
+                    content: none !important;
                 }
                  .pac-target-input:focus {
                      outline: 2px solid orange !important;
@@ -158,40 +183,38 @@
                      z-index: 9999 !important;
                  }
 
-                 /* Location Input Styles */
-                 .location-input {
-                     border: 1px solid #e9ecef !important;
-                     border-radius: 8px !important;
-                     padding: 8px 12px !important;
-                     font-size: 14px !important;
-                     width: 100% !important;
-                     max-width: max-content !important;
-                     min-width: 200px !important;
-                     background-color: #f8f9fa !important;
-                     color: #495057 !important;
-                     transition: all 0.3s ease !important;
-                     outline: none !important;
-                     box-sizing: border-box !important;
-                 }
-
-                 .location-input:focus {
-                     border-color: #007F73 !important;
-                     background-color: white !important;
-                     box-shadow: 0 0 0 2px rgba(0, 127, 115, 0.1) !important;
-                 }
-
                  .location-input::placeholder {
                      color: #6c757d !important;
                      font-size: 14px !important;
                  }
+.location-input{
+    border:none !important;
+    background:transparent !important;
+    outline:none !important;
+    box-shadow:none !important;
+    width:100%;
+    font-size:14px;
+    font-weight:500;
+    color:#333;
+    padding:4px 6px !important;
+}
 
-                 /* Location Container Styles */
-                 .head-loc {
-                     width: 100% !important;
-                     max-width: max-content !important;
-                     min-width: 250px !important;
-                 }
+    .location-input:focus{
+        border:none !important;
+        outline:none !important;
+        box-shadow:none !important;
+    }
 
+              .head-loc{
+    display:flex;
+    align-items:center;
+    background:#fff;
+    border:1.5px solid #ff7a00;
+    border-radius:10px;
+    padding:6px 12px;
+    min-width:260px;
+    transition:all .2s ease;
+}
                  /* Responsive Location Input */
                  @media (max-width: 768px) {
                      .location-input {
@@ -199,7 +222,7 @@
                          font-size: 13px !important;
                          padding: 6px 10px !important;
                      }
-                     
+
                      .head-loc {
                          min-width: 200px !important;
                      }
@@ -211,7 +234,7 @@
                          font-size: 12px !important;
                          padding: 5px 8px !important;
                      }
-                     
+
                      .head-loc {
                          min-width: 170px !important;
                      }
@@ -544,8 +567,8 @@
               locationInput.value = 'Getting your location...';
               hideLocationSuggestions();
 
-              // Clear any existing location cache
-              clearLocationCache();
+              // // Clear any existing location cache
+              // clearLocationCache();
 
               // Geolocation options
               const options = {
@@ -782,6 +805,37 @@
                  }
              });
          }
+        async function autoDetectLocation() {
+
+            if (!navigator.geolocation) {
+                return;
+            }
+
+            try {
+
+                const permission = await navigator.permissions.query({ name: 'geolocation' });
+
+                if (permission.state === 'granted') {
+                    useCurrentLocation();
+                }
+
+                if (permission.state === 'prompt') {
+
+                    navigator.geolocation.getCurrentPosition(
+                        function(position) {
+                            useCurrentLocation();
+                        },
+                        function(error) {
+                            console.log("Location permission denied");
+                        }
+                    );
+
+                }
+
+            } catch (error) {
+                console.log("Permission API not supported");
+            }
+        }
 
          // Initialize shared location service for Restaurant section
          document.addEventListener('DOMContentLoaded', async function() {
@@ -808,9 +862,10 @@
 
              // Initialize location suggestions
              initializeLocationSuggestions();
+             // autoDetectLocation();
          });
     </script>
-    <section class="header-main shadow-sm bg-white">
+    <section class="header-main shadow-sm bg-white" style="padding: 16px 0; min-height: 72px;">
         <div class="container">
             <div class="row align-items-center">
                 <div class="col-2">
@@ -818,128 +873,116 @@
                         <img alt="#" class="img-fluid" src="{{asset('img/logo_web.png')}}" id="logo_web">
                     </a>
                 </div>
-                <div class="col-4 col-lg-3 d-flex align-items-center m-none head-search">
-                    <!-- <div class="dropdown ml-4"> -->
-                    <!-- <a class="text-dark dropdown-toggle d-flex align-items-center p-0" href="#" id="navbarDropdown"
-                       role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"> -->
+                <div class="col-4 col-lg-4 d-flex align-items-center m-none head-search">
                     <div class="head-loc d-flex align-items-center position-relative" id="location-container">
-                        <i class="feather-map-pin mr-2 bg-light rounded-pill p-2 icofont-size"></i>
-                        <input id="user_locationnew" type="text" class="location-input" placeholder="Enter your location"
-                               title="" autocomplete="off">
 
-                        <!-- Location Suggestions Dropdown -->
-                        <div id="location-suggestions" class="location-suggestions" style="display: none;">
-                            <!-- Suggestions will be populated dynamically -->
+                        <div class="location-icon">
+                            <i class="feather-map-pin"></i>
                         </div>
 
-                        <!-- Debug button (remove in production)
-                        <button onclick="useCurrentLocation()" style="background: #007F73; color: white; padding: 4px 8px; border: none; border-radius: 4px; font-size: 12px; margin-left: 5px;">
-                            Test Location
-                        </button> -->
+                        <input id="user_locationnew"
+                               type="text"
+                               class="location-input"
+                               placeholder="Enter your location"
+                               autocomplete="off">
+
+                        <div id="location-suggestions" class="location-suggestions" style="display:none;"></div>
+
                     </div>
-                    <!-- </div> -->
                 </div>
-                <div class="col-6 col-lg-7 header-right">
-                    <div class="d-flex align-items-center justify-content-end pr-5">
+                <div class="col-6 col-lg-6">
+                    <div class="d-flex align-items-center">
                         <a href="{{url('search')}}" class="widget-header mr-4 text-dark">
-                            <div class="icon d-flex align-items-center">
-                                <i class="feather-search h6 mr-2 mb-0"></i> <span>{{trans('lang.search')}}</span>
-                            </div>
-                        </a>
-                        <a href="{{url('offers')}}" class="widget-header mr-4 text-dark offer-link">
-                            <div class="icon d-flex align-items-center">
-                                <img alt="#" class="img-fluid mr-2"
-                                     src="{{asset('img/discount.png')}}">
-                                <span>{{trans('lang.offers')}}</span>
+                            <div class="search-box icon d-flex align-items-center w-100" style="border:1px solid #e5e5e5; border-radius:10px; padding:8px 12px;">
+                                <i class="feather-search h6 mr-2 mb-0"></i>
+                                <input type="text"
+                                       class="border-0 bg-transparent w-100"
+                                       placeholder="Search for restaurant, cuisine or a dish">
                             </div>
                         </a>
                         @auth
-                            <!-- Logged in user profile -->
                             <div class="dropdown mr-4 m-none">
                                 <a href="#" class="widget-header text-dark dropdown-toggle d-flex align-items-center" id="userDropdown"
                                    data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                                     <div class="d-flex align-items-center">
-                                        @if(Auth::user()->profile_picture)
-                                            <img src="{{ Auth::user()->profile_picture }}" alt="{{ Auth::user()->name }}" 
+                                        @if(Auth::user()->profilePictureURL)
+                                            <img src="{{ Auth::user()->profilePictureURL }}" alt="{{ Auth::user()->name }}"
                                                  class="rounded-circle mr-2" style="width: 32px; height: 32px; object-fit: cover;">
                                         @else
-                                            <div class="rounded-circle mr-2 bg-primary text-white d-flex align-items-center justify-content-center" 
+                                            <div class="rounded-circle mr-2 bg-primary text-white d-flex align-items-center justify-content-center"
                                                  style="width: 32px; height: 32px; font-weight: bold; font-size: 14px;">
-                                                {{ strtoupper(substr(Auth::user()->name ?? Auth::user()->first_name ?? 'U', 0, 1)) }}
+                                                {{ strtoupper(substr($user->name ?? Auth::user()->first_name ?? 'U', 0, 1)) }}
                                             </div>
                                         @endif
-                                        <span class="font-weight-medium">{{ Auth::user()->name ?? Auth::user()->first_name ?? 'User' }}</span>
+                                        <span class="font-weight-medium">{{ Auth::user()->name ?? Auth::user()->firstName ?? 'User' }}</span>
                                         <i class="feather-chevron-down ml-2" style="font-size: 14px;"></i>
                                     </div>
                                 </a>
-                                <div class="dropdown-menu dropdown-menu-right" aria-labelledby="userDropdown">
-                                    <div class="px-3 py-2 border-bottom">
+                                <div class="dropdown-menu dropdown-menu-right rounded-xl overflow-hidden p-0" aria-labelledby="userDropdown" style="min-width: 220px;">
+                                    <div class="px-3 py-3 border-bottom bg-white">
                                         <p class="mb-0 font-weight-bold">{{ Auth::user()->name ?? Auth::user()->first_name }}</p>
                                         <p class="mb-0 text-muted small">{{ Auth::user()->phone }}</p>
                                     </div>
                                     <a class="dropdown-item" href="{{url('profile')}}">
-                                        <i class="feather-user mr-2"></i>{{trans('lang.my_account')}}
-                                    </a>
-                                    <a class="dropdown-item" href="{{url('offers')}}">
-                                        <i class="feather-gift mr-2"></i>{{trans('lang.offers')}}
+                                        <i class="feather-user"></i>
+                                        <span>{{trans('lang.my_account')}}</span>
                                     </a>
                                     <div class="dropdown-divider"></div>
                                     <a class="dropdown-item text-danger" href="{{ route('logout') }}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                                        <i class="feather-log-out mr-2"></i>{{trans('lang.logout')}}
+                                        <i class="feather-log-out"></i>
+                                        <span>{{trans('lang.logout')}}</span>
                                     </a>
                                 </div>
                             </div>
                         @else
-                            <a href="{{url('login')}}" class="widget-header mr-4 text-dark m-none">
+                            <a href="{{url('login')}}" class="widget-header mr-2 text-dark m-none">
                                 <div class="icon d-flex align-items-center">
                                     <i class="feather-user h6 mr-2 mb-0"></i> <span>{{trans('lang.signin')}}</span>
                                 </div>
                             </a>
                         @endauth
-                        <div class="dropdown mr-4 m-none d-inline-flex align-items-center" style="gap: 0.5rem;">
-                            <a href="#" class="dropdown-toggle text-dark py-2 px-2 d-inline-flex align-items-center" id="dropdownMenuButton"
-                               data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="font-size: 1rem; min-height: 36px;">
-                            </a>
-                            <div class="dropdown-menu dropdown-menu-right" aria-labelledby="dropdownMenuButton">
-                                @auth
-                                    <!-- This dropdown is now moved above -->
-                                @else
-                                    <a class="dropdown-item"
-                                       href="{{url('restaurants')}}">{{trans('lang.all_restaurants')}}</a>
-                                    <a class="dropdown-item dine_in_menu" style="display: none;"
-                                       href="{{url('restaurants')}}?dinein=1">{{trans('lang.dine_in_restaurants')}}</a>
-                                    <a class="dropdown-item"
-                                       href="{{ route('faq') }}">{{trans('lang.delivery_support')}}</a>
-                                    <a class="dropdown-item" href="{{url('contact-us')}}">{{trans('lang.contact_us')}}</a>
-                                    <a class="dropdown-item" href="{{ route('terms') }}">{{trans('lang.terms_use')}}</a>
-                                    <a class="dropdown-item"
-                                       href="{{ route('privacy') }}">{{trans('lang.privacy_policy')}}</a>
-                                @endauth
-                            </div>
-                        </div>
-                        <a href="{{url('/checkout')}}" class="widget-header mr-4 text-dark">
-                            <div class="icon d-flex align-items-center">
-                                <i class="feather-shopping-cart h6 mr-2 mb-0"></i> <span>{{trans('lang.cart')}}</span>
-                            </div>
+                        <a class="toggle" href="#" style="width:22px; height:22px; display:flex; align-items:center; justify-content:center; position:relative; top:0; margin-right: 10px">
+                            <span style="display:block; width:100%; height:2px; background:#222; border-radius:2px; margin-right: 10px"></span>
                         </a>
-                        <!--              <?php if (Session::get('takeawayOption') == "true") { ?>-->
-                        <!--                  <div class="icon d-flex align-items-center text-dark takeaway-div">-->
-                        <!--	<span class="takeaway-btn">-->
-                        <!--		<i class="fa fa-car h6 mr-1 mb-0"></i> <span> {{trans('lang.take_away')}} </span>-->
-                        <!--		<input type="checkbox" onclick="takeAwayOnOff(this)"-->
-                        <!--                                             <?php if (Session::get('takeawayOption') == "true") { ?> checked <?php } ?>> <span-->
-                        <!--                                              class="slider round"></span>-->
-                        <!--		</span>-->
-                        <!--                  </div>-->
-                        <!--              <?php } else { ?>-->
-                        <!--                  <div class="icon d-flex align-items-center text-dark takeaway-div">-->
-                        <!--<span class="takeaway-btn">-->
-                        <!--	<i class="fa fa-car h6 mr-1 mb-0"></i> <span> {{trans('lang.delivery')}} </span>-->
-                        <!--	<input type="checkbox" onclick="takeAwayOnOff(this)"> <span-->
-                        <!--                                          class="slider round"></span>-->
-                        <!--	</span>-->
-                        <!--                  </div>-->
-                        <!--              <?php } ?>-->
+{{--                        <div class="dropdown mr-4 m-none d-inline-flex align-items-center" style="gap: 0.5rem;">--}}
+{{--                            <a href="#" class="dropdown-toggle text-dark py-2 px-2 d-inline-flex align-items-center" id="dropdownMenuButton"--}}
+{{--                               data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="font-size: 1rem; min-height: 36px;">--}}
+{{--                            </a>--}}
+{{--                            <div class="dropdown-menu dropdown-menu-right" aria-labelledby="dropdownMenuButton">--}}
+{{--                                @auth--}}
+{{--                                    <!-- This dropdown is now moved above -->--}}
+{{--                                @else--}}
+{{--                                    <a class="dropdown-item"--}}
+{{--                                       href="{{url('restaurants')}}">{{trans('lang.all_restaurants')}}</a>--}}
+{{--                                    <a class="dropdown-item dine_in_menu" style="display: none;"--}}
+{{--                                       href="{{url('restaurants')}}?dinein=1">{{trans('lang.dine_in_restaurants')}}</a>--}}
+{{--                                    <a class="dropdown-item"--}}
+{{--                                       href="{{ route('faq') }}">{{trans('lang.delivery_support')}}</a>--}}
+{{--                                    <a class="dropdown-item" href="{{url('contact-us')}}">{{trans('lang.contact_us')}}</a>--}}
+{{--                                    <a class="dropdown-item" href="{{ route('terms') }}">{{trans('lang.terms_use')}}</a>--}}
+{{--                                    <a class="dropdown-item"--}}
+{{--                                       href="{{ route('privacy') }}">{{trans('lang.privacy_policy')}}</a>--}}
+{{--                                @endauth--}}
+{{--                            </div>--}}
+{{--                        </div>--}}
+{{--                        <!--              <?php if (Session::get('takeawayOption') == "true") { ?>-->--}}
+{{--                        <!--                  <div class="icon d-flex align-items-center text-dark takeaway-div">-->--}}
+{{--                        <!--	<span class="takeaway-btn">-->--}}
+{{--                        <!--		<i class="fa fa-car h6 mr-1 mb-0"></i> <span> {{trans('lang.take_away')}} </span>-->--}}
+{{--                        <!--		<input type="checkbox" onclick="takeAwayOnOff(this)"-->--}}
+{{--                        <!--                                             <?php if (Session::get('takeawayOption') == "true") { ?> checked <?php } ?>> <span-->--}}
+{{--                        <!--                                              class="slider round"></span>-->--}}
+{{--                        <!--		</span>-->--}}
+{{--                        <!--                  </div>-->--}}
+{{--                        <!--              <?php } else { ?>-->--}}
+{{--                        <!--                  <div class="icon d-flex align-items-center text-dark takeaway-div">-->--}}
+{{--                        <!--<span class="takeaway-btn">-->--}}
+{{--                        <!--	<i class="fa fa-car h6 mr-1 mb-0"></i> <span> {{trans('lang.delivery')}} </span>-->--}}
+{{--                        <!--	<input type="checkbox" onclick="takeAwayOnOff(this)"> <span-->--}}
+{{--                        <!--                                          class="slider round"></span>-->--}}
+{{--                        <!--	</span>-->--}}
+{{--                        <!--                  </div>-->--}}
+{{--                        <!--              <?php } ?>-->--}}
 {{--                        <div style="visibility: hidden;"--}}
 {{--                             class="language-list icon d-flex align-items-center text-dark ml-2"--}}
 {{--                             id="language_dropdown_box">--}}
@@ -951,9 +994,6 @@
 {{--                                </select>--}}
 {{--                            </div>--}}
 {{--                        </div>--}}
-                        <a class="toggle" href="#" style="width:22px; height:22px; display:flex; align-items:center; justify-content:center; position:relative; top:0;">
-                            <span style="display:block; width:100%; height:2px; background:#222; border-radius:2px;"></span>
-                        </a>
                     </div>
                 </div>
             </div>
@@ -970,11 +1010,24 @@
 </div>
 <script>
     $(document).ready(function() {
+
+        // Show full location when hovering location box
+        $('#location-container').on('mouseenter', function () {
+            showFullLocation(document.getElementById('user_locationnew'));
+        });
+
+        // Hide when mouse leaves
+        $('#location-container').on('mouseleave', function () {
+            hideFullLocation();
+        });
+
         $('.dropdown').on('show.bs.dropdown', function () {
             showFullLocation(document.getElementById('user_locationnew'));
         });
+
         $('.dropdown').on('hide.bs.dropdown', function () {
             hideFullLocation();
         });
+
     });
 </script>

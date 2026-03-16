@@ -12,6 +12,7 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        
+        'home-api/*', // Home page API (MySQL)
+        'footer-api/*', // Footer API (MySQL) - shipping-address etc.
     ];
 }

@@ -2,65 +2,67 @@
 
 namespace App\Models;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use App\Models\VendorUsers;
-use Illuminate\Support\Facades\Auth;
+
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    protected $table = 'users';
+    protected $guarded = [];
+    public $timestamps = false;
     /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
-    protected $fillable = [
-        'name',
-        'first_name',
-        'last_name',
-        'email',
-        'phone',
-        'password',
-        'firebase_uid',
-        'referral_code',
-    ];
-
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
+     * Attributes that should never be exposed in JSON responses.
      */
     protected $hidden = [
         'password',
         'remember_token',
+        'api_token',
+        'reset_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
+    protected $casts = [
+        'isActive' => 'boolean',
+        'active' => 'integer',
+        'isDocumentVerify' => 'string',
+        'wallet_amount' => 'integer',
+        'rotation' => 'float',
+        'orderCompleted' => 'integer',
+    ];
+    public function referralUsed()
+    {
+        // This user was referred by someone
+        return $this->hasOne(Referral::class, 'referee_user_id', 'id');
+    }
+
+    public function referredBy()
+    {
+        return $this->hasOneThrough(
+            AppUser::class,     // final model
+            Referral::class,    // intermediate
+            'referee_user_id',  // FK on referrals table
+            'id',               // FK on users table
+            'id',               // local key on users
+            'referrer_user_id'  // local key on referrals
+        );
+    }
 
     /**
-     * The attributes that should be cast.
-     *
-     * @var array<string, string>
+     * Get linked vendor UUID for this user (if any).
      */
-    protected $casts = [
-        'email_verified_at' => 'datetime',
-    ];
-
-    public function getvendorId(){
-
-        $exist = VendorUsers::where('user_id',Auth::user()->id)->first();
-        if($exist){
+    public function getvendorId()
+    {
+        $exist = VendorUsers::where('user_id', $this->id)->first();
+        if ($exist) {
             return $exist->uuid;
-        }else{
-            $exist = VendorUsers::where('email',Auth::user()->email)->first();
-            if($exist){
-                return $exist->uuid;
-            }else{
-                return null;
-            }
         }
 
+        $exist = VendorUsers::where('email', $this->email)->first();
+        return $exist ? $exist->uuid : null;
     }
 }

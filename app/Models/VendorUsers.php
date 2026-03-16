@@ -37,7 +37,19 @@ class VendorUsers extends Authenticatable
 
     public $timestamps = false;
     
-    public $table = 'vendor_users';
+    public $table = 'restaurant_vendor_users';
+
+    /**
+     * Attributes that should never be exposed in JSON responses.
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+        'api_token',
+        'reset_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+    ];
 
 
     /**

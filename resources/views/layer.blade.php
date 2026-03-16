@@ -3,38 +3,89 @@
 @include('layouts.footer')
 <script type="text/javascript">
     jQuery("#data-table_processing").show();
-    var placeholderImageRef = database.collection('settings').doc('placeHolderImage');
-    var placeholderImageSrc = '';
-    placeholderImageRef.get().then(async function (placeholderImageSnapshots) {
-        var placeHolderImageData = placeholderImageSnapshots.data();
-        placeholderImageSrc = placeHolderImageData.image;
-    })
-    var globalSettingsRef = database.collection('settings').doc('globalSettings');
-    var homepageTemplateRef = database.collection('settings').doc('homepageTemplate');
-    homepageTemplateRef.get().then(async function (homepageTemplateSnapshots) {
-        var homepageTemplateData = homepageTemplateSnapshots.data();
-        $('#home').html(homepageTemplateData.homepageTemplate);
-        await globalSettingsRef.get().then(async function (globalSettingsSnapshots) {
-            var globalSettingsData = globalSettingsSnapshots.data();
-            var src_new = globalSettingsData.appLogo;
-            $('#logo_web').html('<img onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'"alt="#" class="logo_web img-fluid" src="'+src_new+'">');
-            $('.location-group .locate-me').attr("onclick","getCurrentLocation()");
-            $("#logo_web").attr('src', globalSettingsData.appLogo);
-            $('.hc-offcanvas-nav h2').html(globalSettingsData.applicationName);
-            $("#footer_logo_web").attr('src', globalSettingsData.appLogo);
-            setCookie('section_color', globalSettingsData.website_color, 365);
-            setCookie('application_name', globalSettingsData.applicationName, 365);
-            setCookie('meta_title', globalSettingsData.meta_title, 365);
-            setCookie('favicon', globalSettingsData.favicon, 365);
-            document.title = globalSettingsData.meta_title;
-        });
-        if(mapType == 'google'){
-            initialize();
-        }else{
-            init();
+
+    // Data injected from MySQL-backed settings (no Firebase)
+    @php
+        $layerDataJson = $layerData ?? [
+            'placeHolderImage' => [],
+            'globalSettings' => [],
+            'homepageTemplate' => '',
+        ];
+    @endphp
+    var LAYER_DATA = @json($layerDataJson);
+
+    (function () {
+        var placeholderImageSrc = '';
+        if (LAYER_DATA.placeHolderImage && LAYER_DATA.placeHolderImage.image) {
+            placeholderImageSrc = LAYER_DATA.placeHolderImage.image;
         }
+
+        var globalSettingsData = LAYER_DATA.globalSettings || {};
+        var homepageTemplateHtml = LAYER_DATA.homepageTemplate || '';
+
+        // Render homepage template into the container
+        if (homepageTemplateHtml) {
+            $('#home').html(homepageTemplateHtml);
+        }
+
+        // Apply global settings (logo, title, favicon, colors) if available
+        if (globalSettingsData) {
+            var src_new = globalSettingsData.appLogo || '';
+            if (src_new) {
+                $('#logo_web').html(
+                    '<img onerror="this.onerror=null;this.src=\'' +
+                    placeholderImageSrc +
+                    '\'" alt="#" class="logo_web img-fluid" src="' + src_new + '">'
+                );
+                $("#logo_web").attr('src', src_new);
+                $("#footer_logo_web").attr('src', src_new);
+            }
+
+            if (globalSettingsData.applicationName) {
+                $('.hc-offcanvas-nav h2').html(globalSettingsData.applicationName);
+                setCookie('application_name', globalSettingsData.applicationName, 365);
+            }
+
+            if (globalSettingsData.website_color) {
+                setCookie('section_color', globalSettingsData.website_color, 365);
+            }
+
+            if (globalSettingsData.meta_title) {
+                setCookie('meta_title', globalSettingsData.meta_title, 365);
+                document.title = globalSettingsData.meta_title;
+            }
+
+            if (globalSettingsData.favicon) {
+                setCookie('favicon', globalSettingsData.favicon, 365);
+                var faviconLink = document.getElementById('favicon-link');
+                if (faviconLink) {
+                    faviconLink.href = globalSettingsData.favicon;
+                } else {
+                    var link = document.createElement('link');
+                    link.rel = 'icon';
+                    link.type = 'image/png';
+                    link.id = 'favicon-link';
+                    link.href = globalSettingsData.favicon;
+                    document.head.appendChild(link);
+                }
+            }
+        }
+
+        // Attach locate-me click handler
+        $('.location-group .locate-me').attr("onclick","getCurrentLocation()");
+
+        // Initialize map based on configured mapType (global)
+        if (typeof mapType !== 'undefined') {
+            if (mapType === 'google' && typeof initialize === 'function') {
+                initialize();
+            } else if (typeof init === 'function') {
+                init();
+            }
+        }
+
         jQuery("#data-table_processing").hide();
-    });
+    })();
+
     $(document).ready(function () {
         $(document).on("click", ".btn-continue", function (e) {
             var element = $('.cat-slider .cat-item.section-selected');

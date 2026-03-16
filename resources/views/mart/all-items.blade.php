@@ -263,36 +263,10 @@
 </style>
 
 <x-layouts.app>
-    <!-- Mart JS dependencies -->
+    <!-- Mart JS dependencies (data from MySQL via controller) -->
     <script src="{{ asset('js/mart-cart.js') }}"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-    <!-- Firebase SDK (compat) -->
-    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-firestore-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-auth-compat.js"></script>
 
-    <script>
-        // Initialize Firebase if not already initialized and expose `database`
-        (function initFirebaseForAllItems() {
-            try {
-                const firebaseConfig = {
-                    apiKey: "{{ config('firebase.api_key') }}",
-                    authDomain: "{{ config('firebase.auth_domain') }}",
-                    projectId: "{{ config('firebase.project_id') }}",
-                    storageBucket: "{{ config('firebase.storage_bucket') }}",
-                    messagingSenderId: "{{ config('firebase.messaging_sender_id') }}",
-                    appId: "{{ config('firebase.app_id') }}"
-                };
-                if (!(window.firebase && window.firebase.apps && window.firebase.apps.length)) {
-                    firebase.initializeApp(firebaseConfig);
-                }
-                window.firestore = firebase.firestore();
-                window.database = window.firestore;
-            } catch (e) {
-                console.error('Failed to initialize Firebase on all-items page', e);
-            }
-        })();
-    </script>
     <div class="pt-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 font-semibold text-xs text-gray-500 inline-flex items-center text-gray-700 gap-x-3">
         <a href="{{ route('mart.index') }}" class="hover:text-violet-600">Home</a>
         <span>
@@ -304,7 +278,8 @@
         <span class="text-violet-700 font-semibold">All Items</span>
     </div>
 
-    <div x-data="{ sidebarOpen: false, filtersOpen: false }" class="flex h-screen overflow-hidden">
+    <!-- Use full-page scrolling instead of locking to viewport height -->
+    <div x-data="{ sidebarOpen: false, filtersOpen: false }" class="flex min-h-screen overflow-x-hidden">
         <!-- Enhanced Filter Sidebar -->
         <div class="hidden lg:block w-96 bg-gradient-to-b from-gray-50 to-gray-100 overflow-y-auto">
             <div class="p-6">
@@ -337,8 +312,7 @@
                                 <option value="">All Categories</option>
                                 @foreach($categories as $category)
                                     <option value="{{ $category['title'] }}" {{ ($filters['category'] ?? '') === $category['title'] ? 'selected' : '' }}>
-                                        {{ $category['title'] }}
-                                    </option>
+                                    {{ $category['title'] }}
                                 @endforeach
                             </select>
                         </div>
@@ -632,7 +606,7 @@
                             <select name="category" class="filter-input">
                                 <option value="">All Categories</option>
                                 @foreach($categories as $category)
-                                    <option value="{{ $category['title'] }}" {{ ($filters['category'] ?? '') === $category['title'] ? 'selected' : '' }}>
+                                    <option value="{{ $category['id'] }}" {{ ($filters['category'] ?? '') === $category['id'] ? 'selected' : '' }}>
                                         {{ $category['title'] }}
                                     </option>
                                 @endforeach
@@ -650,7 +624,7 @@
                             <select name="subcategory" class="filter-input">
                                 <option value="">All Subcategories</option>
                                 @foreach($subcategories as $subcategory)
-                                    <option value="{{ $subcategory['title'] }}" {{ ($filters['subcategory'] ?? '') === $subcategory['title'] ? 'selected' : '' }}>
+                                    <option value="{{ $subcategory['id'] }}" {{ ($filters['subcategory'] ?? '') === $subcategory['id'] ? 'selected' : '' }}>
                                         {{ $subcategory['title'] }}
                                     </option>
                                 @endforeach
@@ -736,7 +710,7 @@
 
     <!-- Cart Popup -->
     <x-mart.cart-popup />
-    
+
     <!-- Product Detail Modal -->
     <x-mart.product-detail-modal />
 </x-layouts.app>
