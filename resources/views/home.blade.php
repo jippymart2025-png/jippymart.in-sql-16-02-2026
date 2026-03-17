@@ -1997,6 +1997,7 @@
             initializeBannerSlider()
     }
 
+
     // Function to show location error
     function showLocationError() {
         jQuery("#data-table_processing").hide();
