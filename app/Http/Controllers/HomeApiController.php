@@ -13,6 +13,7 @@ use App\Models\Zone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
 
 class HomeApiController extends Controller
 {
@@ -45,7 +46,9 @@ class HomeApiController extends Controller
      */
     public function getCurrency(): JsonResponse
     {
-        $c = Currency::where('isActive', 1)->first();
+        $c = Cache::remember('jippymart_customer.currency.active', 600, function () {
+            return Currency::where('isActive', 1)->first();
+        });
         if (!$c) {
             return response()->json([
                 'symbol' => '₹',
@@ -65,12 +68,14 @@ class HomeApiController extends Controller
      */
     public function getZones(): JsonResponse
     {
-        $zones = Zone::where('publish', 1)->get()->map(function ($z) {
-            return [
-                'id' => $z->id,
-                'name' => $z->name,
-                'area' => $z->area,
-            ];
+        $zones = Cache::remember('jippymart_customer.zones.published', 600, function () {
+            return Zone::where('publish', 1)->get()->map(function ($z) {
+                return [
+                    'id' => $z->id,
+                    'name' => $z->name,
+                    'area' => $z->area,
+                ];
+            });
         });
         return response()->json($zones);
     }
@@ -114,20 +119,24 @@ class HomeApiController extends Controller
     public function getBanners(Request $request): JsonResponse
     {
         $zoneId = $request->input('zone_id');
-        $query = MenuItem::where('is_publish', 1)->where('position', 'top');
-        if ($zoneId) {
-            $query->where('zoneId', $zoneId);
-        }
-        $banners = $query->orderBy('set_order')->get()->map(function ($b) {
-            return [
-                'id' => $b->id,
-                'photo' => $b->photo,
-                'redirect_type' => $b->redirect_type ?? '',
-                'redirect_id' => $b->redirect_id ?? '',
-                'restaurant_slug' => $b->restaurant_slug ?? '',
-                'zone_slug' => $b->zone_slug ?? '',
-                'set_order' => (int) ($b->set_order ?? 0),
-            ];
+        $cacheKey = 'jippymart_customer.banners.top.' . ($zoneId ?: 'all');
+
+        $banners = Cache::remember($cacheKey, 300, function () use ($zoneId) {
+            $query = MenuItem::where('is_publish', 1)->where('position', 'top');
+            if ($zoneId) {
+                $query->where('zoneId', $zoneId);
+            }
+            return $query->orderBy('set_order')->get()->map(function ($b) {
+                return [
+                    'id' => $b->id,
+                    'photo' => $b->photo,
+                    'redirect_type' => $b->redirect_type ?? '',
+                    'redirect_id' => $b->redirect_id ?? '',
+                    'restaurant_slug' => $b->restaurant_slug ?? '',
+                    'zone_slug' => $b->zone_slug ?? '',
+                    'set_order' => (int) ($b->set_order ?? 0),
+                ];
+            });
         });
         return response()->json($banners);
     }
@@ -137,12 +146,14 @@ class HomeApiController extends Controller
      */
     public function getCategories(): JsonResponse
     {
-        $cats = VendorCategory::where('publish', 1)->limit(6)->get()->map(function ($c) {
-            return [
-                'id' => $c->id,
-                'title' => $c->title,
-                'photo' => $c->photo ?? '',
-            ];
+        $cats = Cache::remember('jippymart_customer.categories.top6', 600, function () {
+            return VendorCategory::where('publish', 1)->limit(6)->get()->map(function ($c) {
+                return [
+                    'id' => $c->id,
+                    'title' => $c->title,
+                    'photo' => $c->photo ?? '',
+                ];
+            });
         });
         return response()->json($cats);
     }
@@ -172,9 +183,28 @@ class HomeApiController extends Controller
             $query->orderBy('title');
         }
 
+        $total = $query->count();
         $vendors = $query->offset($offset)->limit($limit)->get();
         $list = $this->formatVendorsForFront($vendors);
-        return response()->json($list);
+
+        // Keep backward compatibility: default response is the original plain list
+        if (!$request->boolean('with_meta')) {
+            return response()->json($list);
+        }
+
+        $currentPage = (int) floor($offset / max(1, $limit)) + 1;
+        $lastPage = $limit > 0 ? (int) ceil($total / $limit) : 1;
+
+        return response()->json([
+            'data' => $list,
+            'meta' => [
+                'current_page' => $currentPage,
+                'per_page' => $limit,
+                'total' => $total,
+                'last_page' => $lastPage,
+                'has_more' => ($offset + $limit) < $total,
+            ],
+        ]);
     }
 
     /**
@@ -247,29 +277,40 @@ class HomeApiController extends Controller
         if (!is_array($ids) || empty($ids)) {
             return response()->json([]);
         }
+        // Limit to first 50 vendor IDs to keep query bounded (same behaviour as before)
+        $vendorIds = array_values(array_unique(array_slice($ids, 0, 50)));
+
+        // Single batched query instead of one query per vendor (avoids N+1)
+        $products = VendorProduct::where('publish', 1)
+            ->whereIn('vendorID', $vendorIds)
+            ->get();
+
+        $groupedByVendor = $products->groupBy('vendorID');
         $prices = [];
-        foreach (array_slice($ids, 0, 50) as $vendorId) {
-            $min = VendorProduct::where('vendorID', $vendorId)
-                ->where('publish', 1)
-                ->get()
-                ->min(function ($p) {
-                    $price = (float) $p->price;
-                    if ($p->disPrice && (float) $p->disPrice > 0) {
-                        $price = (float) $p->disPrice;
-                    }
-                    $attrs = $p->item_attribute;
-                    if (is_array($attrs) && !empty($attrs['variants'])) {
-                        foreach ($attrs['variants'] as $v) {
-                            $vp = (float) ($v['variant_price'] ?? 0);
-                            if ($vp > 0 && $vp < $price) {
-                                $price = $vp;
-                            }
+
+        foreach ($vendorIds as $vendorId) {
+            $vendorProducts = $groupedByVendor->get($vendorId, collect());
+
+            $min = $vendorProducts->min(function ($p) {
+                $price = (float) $p->price;
+                if ($p->disPrice && (float) $p->disPrice > 0) {
+                    $price = (float) $p->disPrice;
+                }
+                $attrs = $p->item_attribute;
+                if (is_array($attrs) && !empty($attrs['variants'])) {
+                    foreach ($attrs['variants'] as $v) {
+                        $vp = (float) ($v['variant_price'] ?? 0);
+                        if ($vp > 0 && $vp < $price) {
+                            $price = $vp;
                         }
                     }
-                    return $price;
-                });
+                }
+                return $price;
+            });
+
             $prices[$vendorId] = $min !== null && $min > 0 ? round($min, 2) : 0;
         }
+
         return response()->json($prices);
     }
 

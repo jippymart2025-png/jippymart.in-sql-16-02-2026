@@ -570,7 +570,7 @@
               // // Clear any existing location cache
               // clearLocationCache();
 
-              // Geolocation options
+              // Geolocation options (slightly higher timeout to reduce spurious errors)
               const options = {
                   enableHighAccuracy: true,
                   timeout: 15000,
@@ -634,7 +634,14 @@
                   function(error) {
                       isRequestingLocation = false;
                       locationInput.value = '';
-                      console.error('Geolocation error:', error);
+                      console.log('Geolocation error:', error);
+
+                      // Handle errors more gently: only show an alert when it really helps the user.
+                      if (error.code === error.TIMEOUT) {
+                          // For timeouts, avoid a blocking alert; just reset the input so user can type.
+                          locationInput.placeholder = 'Unable to detect automatically. Please enter your location.';
+                          return;
+                      }
 
                       let errorMessage = 'Unable to get your current location. ';
                       switch(error.code) {
@@ -643,9 +650,6 @@
                               break;
                           case error.POSITION_UNAVAILABLE:
                               errorMessage += 'Location information is unavailable.';
-                              break;
-                          case error.TIMEOUT:
-                              errorMessage += 'Location request timed out. Please try again.';
                               break;
                           default:
                               errorMessage += 'Please allow location access or enter it manually.';
@@ -807,6 +811,18 @@
          }
         async function autoDetectLocation() {
 
+            // If we already have a saved location (from cookies/shared service), do NOT auto-detect again.
+            try {
+                if (window.sharedLocationService) {
+                    const existing = window.sharedLocationService.getLocation();
+                    if (existing && (existing.address_lat || existing.address_lng || existing.address_name)) {
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.log('autoDetectLocation: error checking existing location', e);
+            }
+
             if (!navigator.geolocation) {
                 return;
             }
@@ -815,25 +831,32 @@
 
                 const permission = await navigator.permissions.query({ name: 'geolocation' });
 
+                // If already granted, just use current location once.
                 if (permission.state === 'granted') {
                     useCurrentLocation();
                 }
 
+                // If the browser will prompt, trigger one lightweight request to
+                // show the popup; on success we call useCurrentLocation().
+                // On error we only log (no alert) to avoid annoying users.
                 if (permission.state === 'prompt') {
-
                     navigator.geolocation.getCurrentPosition(
-                        function(position) {
+                        function () {
                             useCurrentLocation();
                         },
-                        function(error) {
-                            console.log("Location permission denied");
+                        function (error) {
+                            console.log('autoDetectLocation prompt error:', error);
+                        },
+                        {
+                            enableHighAccuracy: false,
+                            timeout: 10000,
+                            maximumAge: 0
                         }
                     );
-
                 }
 
             } catch (error) {
-                console.log("Permission API not supported");
+                console.log("Permission API not supported", error);
             }
         }
 
@@ -862,7 +885,9 @@
 
              // Initialize location suggestions
              initializeLocationSuggestions();
-             // autoDetectLocation();
+             // Do NOT auto-detect; only request geolocation when user clicks
+             // \"Use My Current Location\" so the permission prompt appears
+             // strictly on explicit user action.
          });
     </script>
     <section class="header-main shadow-sm bg-white" style="padding: 16px 0; min-height: 72px;">

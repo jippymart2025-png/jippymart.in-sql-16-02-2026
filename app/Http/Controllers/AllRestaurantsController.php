@@ -87,7 +87,12 @@ class AllRestaurantsController extends Controller
             $query->where('enabledDiveInFuture', true);
         }
 
-        $vendors = $query->get();
+        $limit = (int) $request->input('limit', 150);
+        $offset = (int) $request->input('offset', 0);
+
+        $total = $query->count();
+        $vendors = $query->offset($offset)->limit($limit)->get();
+
         $list = [];
 
         foreach ($vendors as $v) {
@@ -107,7 +112,24 @@ class AllRestaurantsController extends Controller
             });
         }
 
-        return response()->json($list);
+        // Backward compatible: plain list unless with_meta=true
+        if (!$request->boolean('with_meta')) {
+            return response()->json($list);
+        }
+
+        $currentPage = (int) floor($offset / max(1, $limit)) + 1;
+        $lastPage = $limit > 0 ? (int) ceil($total / $limit) : 1;
+
+        return response()->json([
+            'data' => $list,
+            'meta' => [
+                'current_page' => $currentPage,
+                'per_page' => $limit,
+                'total' => $total,
+                'last_page' => $lastPage,
+                'has_more' => ($offset + $limit) < $total,
+            ],
+        ]);
     }
 
     private function formatVendor(Vendor $v): array
@@ -119,7 +141,8 @@ class AllRestaurantsController extends Controller
         $arr['restaurant_slug'] = $v->restaurant_slug ?? 'restaurant';
         $arr['zone_slug'] = $v->zone_slug ?? 'zone';
         $arr['isOpen'] = (bool) ($v->isOpen ?? $v->is_open ?? false);
-        if (Schema::hasColumn($v->getTable(), 'enabledDiveInFuture')) {
+        // Avoid per-row schema lookups; if the attribute doesn't exist it will simply be null
+        if (array_key_exists('enabledDiveInFuture', $v->getAttributes())) {
             $arr['enabledDiveInFuture'] = (bool) $v->enabledDiveInFuture;
         }
         return $arr;

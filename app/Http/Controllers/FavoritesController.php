@@ -82,7 +82,16 @@ class FavoritesController extends Controller
         }
 
         $nextPage = ($skip + $perPage) < $total ? $page + 1 : null;
-        return response()->json(['data' => $list, 'next_page' => $nextPage]);
+        return response()->json([
+            'data' => $list,
+            'next_page' => $nextPage,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => (int) ceil($total / $perPage),
+            ],
+        ]);
     }
 
     public function removeVendor(Request $request): JsonResponse
@@ -201,7 +210,16 @@ class FavoritesController extends Controller
         }
 
         $nextPage = ($skip + $perPage) < $total ? $page + 1 : null;
-        return response()->json(['data' => $list, 'next_page' => $nextPage]);
+        return response()->json([
+            'data' => $list,
+            'next_page' => $nextPage,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => (int) ceil($total / $perPage),
+            ],
+        ]);
     }
 
     public function removeProduct(Request $request): JsonResponse

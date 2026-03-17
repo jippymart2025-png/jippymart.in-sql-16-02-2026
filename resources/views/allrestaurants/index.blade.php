@@ -40,36 +40,6 @@
                         </div>
 
                         <div id="all_stores" class="res-search-list-1"></div>
-
-                        <!-- Pagination Controls -->
-                        <div class="pagination-wrapper mt-4" id="pagination-wrapper" style="display: none;">
-                            <div class="row">
-                                <div class="col-12">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <div class="pagination-info">
-                                            <span id="pagination-info">Showing 0 of 0 restaurants</span>
-                                        </div>
-                                        <div class="pagination-controls">
-                                            <button type="button" id="prev-page" class="btn btn-outline-primary btn-sm" disabled>
-                                                <i class="feather-chevron-left"></i> Previous
-                                            </button>
-                                            <span class="mx-3">
-                                                Page <span id="current-page">1</span> of <span id="total-pages">1</span>
-                                            </span>
-                                            <button type="button" id="next-page" class="btn btn-outline-primary btn-sm">
-                                                Next <i class="feather-chevron-right"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Load More Button (for backward compatibility) -->
-                        <div class="row fu-loadmore-btn" id="loadmore-wrapper" style="display: none;">
-                            <a class="page-link loadmore-btn" href="javascript:void(0);" onclick="loadMoreRestaurants()" data-dt-idx="0" tabindex="0" id="loadmore">{{ trans('lang.see') }} {{ trans('lang.more') }}</a>
-                            <p class="text-danger" style="display:none;" id="noMoreCoupons">{{ trans('lang.no_results') }}</p>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -256,12 +226,9 @@
         updatePaginationControls();
     }
 
-    // Function to display current page
+    // Function to display restaurants (now shows all filtered vendors)
     function displayCurrentPage() {
-        const startIndex = (currentPage - 1) * pagesize;
-        const endIndex = startIndex + pagesize;
-        const pageData = filteredVendorsData.slice(startIndex, endIndex);
-
+        const pageData = filteredVendorsData || [];
         const html = buildHTMLNearestRestaurantFromArray(pageData);
         all_stores.innerHTML = html;
 

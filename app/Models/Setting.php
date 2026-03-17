@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class Setting extends Model
 {
@@ -24,8 +25,12 @@ class Setting extends Model
      */
     public static function getByDocument($documentName)
     {
-        $rec = self::where('document_name', $documentName)->first();
-        return $rec ? $rec->fields : [];
+        $cacheKey = 'jippymart_customer.settings.' . $documentName;
+
+        return Cache::remember($cacheKey, 300, function () use ($documentName) {
+            $rec = self::where('document_name', $documentName)->first();
+            return $rec ? $rec->fields : [];
+        });
     }
 
     /**
@@ -33,10 +38,15 @@ class Setting extends Model
      */
     public static function updateByDocument($documentName, array $fields)
     {
-        return self::updateOrCreate(
+        $updated = self::updateOrCreate(
             ['document_name' => $documentName],
             ['fields' => $fields]
         );
+
+        // Invalidate cache for this document
+        Cache::forget('jippymart_customer.settings.' . $documentName);
+
+        return $updated;
     }
 
     /**
@@ -44,11 +54,11 @@ class Setting extends Model
      */
     public static function getField($documentName, $fieldName, $default = null)
     {
-        $rec = self::where('document_name', $documentName)->first();
-        if (!$rec || !$rec->fields) {
+        $fields = self::getByDocument($documentName);
+        if (empty($fields) || !is_array($fields)) {
             return $default;
         }
-        return $rec->fields[$fieldName] ?? $default;
+        return $fields[$fieldName] ?? $default;
     }
 
     /**
@@ -56,14 +66,13 @@ class Setting extends Model
      */
     public static function setField($documentName, $fieldName, $value)
     {
-        $rec = self::where('document_name', $documentName)->first();
-        $fields = $rec && $rec->fields ? $rec->fields : [];
+        $fields = self::getByDocument($documentName) ?: [];
+        if (!is_array($fields)) {
+            $fields = [];
+        }
         $fields[$fieldName] = $value;
-        
-        return self::updateOrCreate(
-            ['document_name' => $documentName],
-            ['fields' => $fields]
-        );
+
+        return self::updateByDocument($documentName, $fields);
     }
 
     /**

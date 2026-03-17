@@ -4,19 +4,36 @@
 @include('layouts.header')
 <div class="siddhi-home-page">
 
-    <!-- Restaurant zone check: show only when user's zone has at least one restaurant (same as Mart) -->
-    <div id="home-checking" class="container py-5 text-center">
-        <p class="text-muted">Checking availability in your area...</p>
-    </div>
-    <div id="home-content" style="display: none;">
-
+    <!-- Mobile Filter Section -->
+    <!-- <div class="bg-primary px-3 mobile-filter pb-3 section-content">
+        <div class="container">
+            <div class="row align-items-center py-3">
+                <div class="col-md-9 col-sm-9">
+                    <div class="input-group rounded-pill shadow-sm overflow-hidden bg-white">
+                        <div class="input-group-prepend">
+                            <button class="border-0 btn btn-outline-secondary text-dark bg-transparent px-3">
+                                <i class="feather-search"></i>
+                            </button>
+                        </div>
+                        <input type="text" class="shadow-none border-0 form-control pl-0" placeholder="Search for vendors or dishes">
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-3 text-right">
+                    <a class="btn btn-light rounded-pill font-weight-bold" href="{{ url('search') }}">
+                        <i class="feather-filter mr-2"></i>{{ trans('lang.filter') }}
+    </a>
+</div>
+</div>
+</div>
+</div> -->
     <!-- Banner Section -->
+
     <div class="ecommerce-banner multivendor-banner section-content">
         <div class="container">
-            <div id="top_banner"></div>
+            <div class="" id="top_banner"></div>
         </div>
     </div>
-    <div style="padding: 10px; width: 100%">
+    <div class="" style="padding: 10px; width: 100%">
 
     </div>
     <div class="ecommerce-content multi-vendore-content section-content">
@@ -189,7 +206,7 @@
             <h2 class="h4 font-weight-bold text-dark mb-3">There is no restaurant in this area</h2>
             <p class="text-secondary mb-4">Your current zone is not served by any restaurant. Please try a different location to browse and order.</p>
             <div class="d-flex flex-column flex-sm-row gap-2 justify-content-center">
-                <a href="" class="btn btn-primary">Change location</a>
+                <a href="#" class="btn btn-primary">Change location</a>
                 <a href="{{ url('/') }}" class="btn btn-green">Go to Home</a>
             </div>
         </div>
@@ -1977,9 +1994,7 @@
         $("#top_banner").html(html);
 
         // Initialize the slider after HTML is set
-        setTimeout(function() {
-            initializeBannerSlider();
-        }, 100);
+            initializeBannerSlider()
     }
 
     // Function to show location error
@@ -2014,13 +2029,14 @@
 
     $(document).ready(async function() {
 
-        // Initialize location if not available
-        if (typeof address_lat === 'undefined' || address_lat === null || address_lat === '' ||
-            typeof address_lng === 'undefined' || address_lng === null || address_lng === '') {
-            await initializeLocation();
-        } else {
-            // Trigger zone detection with existing location
+        // If we already have location cookies, just use them.
+        if (typeof address_lat !== 'undefined' && address_lat !== null && address_lat !== '' &&
+            typeof address_lng !== 'undefined' && address_lng !== null && address_lng !== '') {
             await getUserZoneId();
+        } else {
+            // Do NOT auto-call geolocation here; header/location UI will let the user
+            // choose \"Use My Current Location\" or enter manually.
+            showLocationError();
         }
 
         // Initialize filters

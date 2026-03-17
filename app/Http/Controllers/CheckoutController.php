@@ -18,6 +18,7 @@ use Xendit\Invoice\InvoiceApi;
 use Xendit\Invoice\CreateInvoiceRequest;
 use Xendit\XenditSdkException;
 use GuzzleHttp\Client;
+use Illuminate\Support\Facades\Cache;
 
 class CheckoutController extends Controller
 {
@@ -269,7 +270,9 @@ class CheckoutController extends Controller
      */
     private function buildCheckoutData(string $userId, array $cart): array
     {
-        $currency = Currency::where('isActive', 1)->first();
+        $currency = Cache::remember('jippymart_customer.currency.active', 600, function () {
+            return Currency::where('isActive', 1)->first();
+        });
         $currencyData = [
             'symbol' => $currency->symbol ?? '₹',
             'symbolAtRight' => (bool) ($currency->symbolAtRight ?? false),
@@ -288,17 +291,19 @@ class CheckoutController extends Controller
         }
 
         $userCountry = $this->getUserCountryFromTimezone();
-        $taxSetting = Tax::where('country', $userCountry)->where('enable', true)->get()
-            ->map(function ($t) {
-                return [
-                    'country' => $t->country,
-                    'enable' => $t->enable,
-                    'id' => $t->id,
-                    'tax' => $t->tax,
-                    'title' => $t->title,
-                    'type' => $t->type,
-                ];
-            })->toArray();
+        $taxSetting = Cache::remember('jippymart_customer.tax.enabled.' . $userCountry, 600, function () use ($userCountry) {
+            return Tax::where('country', $userCountry)->where('enable', true)->get()
+                ->map(function ($t) {
+                    return [
+                        'country' => $t->country,
+                        'enable' => $t->enable,
+                        'id' => $t->id,
+                        'tax' => $t->tax,
+                        'title' => $t->title,
+                        'type' => $t->type,
+                    ];
+                })->toArray();
+        });
 
         $notifications = ['order_placed' => [], 'schedule_order' => []];
         foreach (DynamicNotification::all() as $n) {

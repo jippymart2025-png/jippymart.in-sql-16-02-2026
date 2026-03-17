@@ -126,4 +126,7 @@ Route::prefix('catering')->group(function () {
     });
 });
 
+// Cache clear API (protected by CACHE_CLEAR_TOKEN)
+Route::post('/cache/clear', [App\Http\Controllers\Api\CacheController::class, 'clear'])->name('api.cache.clear');
+
 
