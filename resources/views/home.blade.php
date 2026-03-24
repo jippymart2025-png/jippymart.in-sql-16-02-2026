@@ -2451,7 +2451,8 @@
             for (listval of alldata) {
                 var val = listval;
                 var category_id = val.id;
-                var category_route = "/restaurants/category/" + category_id;
+                var category_title = (val.title || '').trim();
+                var category_route = "/restaurants/category/" + encodeURIComponent(category_title);
                 if (val.photo != "" && val.photo != null) {
                     photo = val.photo;
                 } else {
@@ -2522,7 +2523,8 @@
         (foodCategories || []).forEach(function(val) {
 
             var category_id = val.id;
-            var trending_route = "/restaurants/category/" + category_id;
+            var category_title = (val.title || '').trim();
+            var trending_route = "/restaurants/category/" + encodeURIComponent(category_title);
             var photo = (val.photo && val.photo != "") ? val.photo : placeholderImageSrc;
 
             html += '<div class="slide-item">';

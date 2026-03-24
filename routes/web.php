@@ -244,7 +244,7 @@ Route::middleware('auth')->group(function () {
 
 Route::get('/faq', [App\Http\Controllers\FaqController::class, 'index'])->name('faq');
 
-Route::get('restaurants/category/{id}', [App\Http\Controllers\AllRestaurantsController::class, 'RestaurantsbyCategory'])->name('RestaurantsbyCategory');
+Route::get('restaurants/category/{title}', [App\Http\Controllers\AllRestaurantsController::class, 'RestaurantsbyCategory'])->name('RestaurantsbyCategory');
 
 Route::get('/restaurants', [App\Http\Controllers\AllRestaurantsController::class, 'index'])->name('restaurants');
 Route::get('/restaurants/vendors', [App\Http\Controllers\AllRestaurantsController::class, 'getVendors'])->name('all-restaurants.vendors');

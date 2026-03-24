@@ -966,8 +966,8 @@
                                 </div>
                             </a>
                         @endauth
-                        <a class="toggle" href="#" style="width:22px; height:22px; display:flex; align-items:center; justify-content:center; position:relative; top:0; margin-right: 10px">
-                            <span style="display:block; width:100%; height:2px; background:#222; border-radius:2px; margin-right: 10px"></span>
+                        <a class="toggle" href="#" style="width:22px; height:22px; display:flex; align-items:center; justify-content:center; position:relative; top:0; margin-left: 14px; margin-right: 10px;">
+                            <span style="display:block; width:100%; height:2px; background:#222; border-radius:2px;"></span>
                         </a>
 {{--                        <div class="dropdown mr-4 m-none d-inline-flex align-items-center" style="gap: 0.5rem;">--}}
 {{--                            <a href="#" class="dropdown-toggle text-dark py-2 px-2 d-inline-flex align-items-center" id="dropdownMenuButton"--}}

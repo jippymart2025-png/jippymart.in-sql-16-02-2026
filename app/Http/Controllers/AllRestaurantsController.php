@@ -42,14 +42,21 @@ class AllRestaurantsController extends Controller
         return view('dinein.index');
     }
 
-    public function RestaurantsbyCategory($id)
+    public function RestaurantsbyCategory($title)
     {
-        $category = VendorCategory::find($id);
+        // Primary lookup by category title (new behavior)
+        // Keep numeric fallback for old links so existing URLs continue to work.
+        if (is_numeric($title)) {
+            $category = VendorCategory::find($title);
+        } else {
+            $decodedTitle = urldecode($title);
+            $category = VendorCategory::where('title', $decodedTitle)->first();
+        }
         $placeHolder = Setting::getByDocument('placeHolderImage') ?: [];
         $placeholderImageSrc = $placeHolder['image'] ?? asset('img/placeholder.png');
 
         return view('allrestaurants.bycategory', [
-            'id' => $id,
+            'id' => $category->id ?? null,
             'category' => $category,
             'placeholderImageSrc' => $placeholderImageSrc,
         ]);

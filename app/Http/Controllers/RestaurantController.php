@@ -185,6 +185,7 @@ class RestaurantController extends Controller
             'placeHolderImageSrc'  => $placeHolderImageSrc,
         ]);
     }
+    
     public function categoryList()
     {
         $categories = VendorCategory::where('publish', 1)

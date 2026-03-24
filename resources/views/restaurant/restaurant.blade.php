@@ -389,8 +389,9 @@
                                             </svg>
                                         </button>
                                         @if($vendor)
+{{--                                            add-to-cart-btn--}}
                                             <a href="{{ route('qrcode') }}"
-                                               class="add-to-cart-btn bg-gradient-to-r from-green-500 to-green-600 text-white text-sm font-bold px-6 py-2.5 rounded-full shadow hover:from-green-600 hover:to-green-700 transition-colors"
+                                               class="bg-gradient-to-r from-green-500 to-green-600 text-white text-sm font-bold px-6 py-2.5 rounded-full shadow hover:from-green-600 hover:to-green-700 transition-colors"
                                                data-product-id="{{ $product->id }}"
                                                data-vendor-id="{{ $vendor->id }}"
                                                data-category-id="{{ $product->categoryID ?? '' }}"
