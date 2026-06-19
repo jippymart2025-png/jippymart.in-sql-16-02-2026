@@ -318,7 +318,9 @@
                     var view_vendor_details = "{{ route('dyiningrestaurant', ':id')}}";
         view_vendor_details = view_vendor_details.replace(':id','id=' + restaurant.id);
                     <?php } else { ?>
-        var view_vendor_details = "/restaurant/" + restaurant.id + "/" + restaurant.restaurant_slug + "/" + restaurant.zone_slug;
+        var view_vendor_details = "/restaurant/" +
+            restaurant.zone_slug + "/" +
+            restaurant.restaurant_slug;
                     <?php } ?>
 
         // Use placeholder image if restaurant photo is not available

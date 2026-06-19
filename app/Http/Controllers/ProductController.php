@@ -118,7 +118,7 @@ class ProductController extends Controller
         $list = [];
         foreach ($categories as $c) {
             $count = 0;
-            $q = Vendor::where('publish', 1)->where('zoneID', $zoneId)->where('vType', 'restaurant');
+            $q = Vendor::where('publish', 1)->inZone($zoneId)->restaurant();
             if ($hasCategoryIdCol) {
                 $q->whereRaw('JSON_CONTAINS(category_id, ?)', ['"' . $c->id . '"']);
             } elseif ($hasCategoryId) {
@@ -150,7 +150,7 @@ class ProductController extends Controller
         if (!$categoryId || !$zoneId) {
             return response()->json(['vendors' => [], 'products' => [], 'category_title' => '']);
         }
-        $vendorQuery = Vendor::where('publish', 1)->where('zoneID', $zoneId)->where('vType', 'restaurant');
+        $vendorQuery = Vendor::where('publish', 1)->inZone($zoneId)->restaurant();
         $vendors = $vendorQuery->get();
         $vendorIds = [];
         foreach ($vendors as $v) {

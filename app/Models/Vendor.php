@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Vendor extends Model
 {
@@ -83,6 +84,7 @@ class Vendor extends Model
         'gst' => 'boolean',
         'publish' => 'boolean',
         'working_hours' => 'array',
+        'workingHours' => 'array',
     ];
 
     public function payouts()
@@ -124,7 +126,7 @@ class Vendor extends Model
         }
 
         return static::mart()
-            ->where('zoneID', $zoneId)
+            ->inZone($zoneId)
             ->where('publish', 1)
             ->exists();
     }
@@ -135,6 +137,76 @@ class Vendor extends Model
     public function scopeRestaurant($query)
     {
         return $query->whereRaw('LOWER(vType) = ?', ['restaurant']);
+    }
+
+    /**
+     * Scope: match vendor type case-insensitively (e.g. "Restaurant" vs "restaurant").
+     */
+    public function scopeOfVendorType($query, string $vType)
+    {
+        return $query->whereRaw('LOWER(vType) = ?', [strtolower($vType)]);
+    }
+
+    /**
+     * Scope: vendors in a delivery zone (zoneID and/or zone_slug from zone name).
+     */
+    public function scopeInZone($query, ?string $zoneId)
+    {
+        if ($zoneId === null || $zoneId === '') {
+            return $query;
+        }
+
+        $zoneSlug = null;
+        $zone = Zone::find($zoneId);
+        if ($zone && !empty($zone->name)) {
+            $zoneSlug = Str::slug($zone->name);
+        }
+
+        return $query->where(function ($q) use ($zoneId, $zoneSlug) {
+            $q->where('zoneID', $zoneId);
+            if ($zoneSlug) {
+                $q->orWhere('zone_slug', $zoneSlug);
+            }
+        });
+    }
+
+    /**
+     * Working hours as array (DB column is workingHours JSON string on production).
+     */
+    public function getWorkingHoursArray(): array
+    {
+        $raw = $this->workingHours ?? $this->attributes['working_hours'] ?? null;
+
+        if (is_array($raw)) {
+            return $raw;
+        }
+
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            return is_array($decoded) ? $decoded : [];
+        }
+
+        return [];
+    }
+
+    /**
+     * Vendor payload for home / all-restaurants front-end APIs.
+     */
+    public function toFrontendArray(): array
+    {
+        $arr = $this->toArray();
+        $arr['id'] = $this->id;
+        $arr['zoneId'] = $this->zoneID ?? null;
+        $arr['workingHours'] = $this->getWorkingHoursArray();
+        $arr['restaurant_slug'] = $this->restaurant_slug ?? 'restaurant';
+        $arr['zone_slug'] = $this->zone_slug ?? 'zone';
+        $arr['isOpen'] = (bool) ($this->isOpen ?? false);
+
+        if (array_key_exists('enabledDiveInFuture', $this->getAttributes())) {
+            $arr['enabledDiveInFuture'] = (bool) $this->enabledDiveInFuture;
+        }
+
+        return $arr;
     }
 
     /**
@@ -151,7 +223,7 @@ class Vendor extends Model
         }
 
         return static::restaurant()
-            ->where('zoneID', $zoneId)
+            ->inZone($zoneId)
             ->where('publish', 1)
             ->exists();
     }

@@ -78,7 +78,7 @@ class AllRestaurantsController extends Controller
             return response()->json([]);
         }
 
-        $query = Vendor::where('publish', 1)->where('zoneID', $zoneId)->where('vType', 'restaurant');
+        $query = Vendor::where('publish', 1)->inZone($zoneId)->restaurant();
 
         // Optional: filter by food category using JSON category_id/categoryID column
         if ($categoryId) {
@@ -141,18 +141,7 @@ class AllRestaurantsController extends Controller
 
     private function formatVendor(Vendor $v): array
     {
-        $arr = $v->toArray();
-        $arr['id'] = $v->id;
-        $arr['zoneId'] = $v->zoneID ?? null;
-        $arr['workingHours'] = $v->working_hours ?? [];
-        $arr['restaurant_slug'] = $v->restaurant_slug ?? 'restaurant';
-        $arr['zone_slug'] = $v->zone_slug ?? 'zone';
-        $arr['isOpen'] = (bool) ($v->isOpen ?? $v->is_open ?? false);
-        // Avoid per-row schema lookups; if the attribute doesn't exist it will simply be null
-        if (array_key_exists('enabledDiveInFuture', $v->getAttributes())) {
-            $arr['enabledDiveInFuture'] = (bool) $v->enabledDiveInFuture;
-        }
-        return $arr;
+        return $v->toFrontendArray();
     }
 
     private function haversineKm(float $lat1, float $lon1, float $lat2, float $lon2): float

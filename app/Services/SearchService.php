@@ -178,7 +178,7 @@ class SearchService
      */
     public function getVendorIdsInZone(string $zoneId): array
     {
-        return Vendor::where('publish', 1)->where('zoneID', $zoneId)->pluck('id')->toArray();
+        return Vendor::where('publish', 1)->restaurant()->inZone($zoneId)->pluck('id')->toArray();
     }
 
     /**

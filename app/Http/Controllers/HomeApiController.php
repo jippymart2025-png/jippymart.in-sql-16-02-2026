@@ -170,9 +170,9 @@ class HomeApiController extends Controller
         $status = $request->input('status', 'all');
         $vType = $request->input('v_type', 'restaurant');
 
-        $query = Vendor::where('publish', 1)->where('vType', $vType);
+        $query = Vendor::where('publish', 1)->ofVendorType($vType);
         if ($zoneId) {
-            $query->where('zoneID', $zoneId);
+            $query->inZone($zoneId);
         }
 
         if ($sort === 'rating') {
@@ -214,9 +214,9 @@ class HomeApiController extends Controller
     {
         $zoneId = $request->input('zone_id');
         $limit = (int) $request->input('limit', 4);
-        $query = Vendor::where('publish', 1)->where('vType', 'restaurant');
+        $query = Vendor::where('publish', 1)->restaurant();
         if ($zoneId) {
-            $query->where('zoneID', $zoneId);
+            $query->inZone($zoneId);
         }
         $query->orderByRaw('(reviewsSum / NULLIF(reviewsCount, 0)) DESC')->limit($limit);
         $vendors = $query->get();
@@ -234,9 +234,9 @@ class HomeApiController extends Controller
         if (!$categoryId) {
             return response()->json([]);
         }
-        $query = Vendor::where('publish', 1);
+        $query = Vendor::where('publish', 1)->restaurant();
         if ($zoneId) {
-            $query->where('zoneID', $zoneId);
+            $query->inZone($zoneId);
         }
         $table = (new Vendor)->getTable();
         if (Schema::hasColumn($table, 'category_id')) {
@@ -259,7 +259,7 @@ class HomeApiController extends Controller
             return response()->json(['has_stores' => false]);
         }
         $table = (new Vendor)->getTable();
-        $query = Vendor::where('publish', 1)->where('zoneID', $zoneId);
+        $query = Vendor::where('publish', 1)->restaurant()->inZone($zoneId);
         if (Schema::hasColumn($table, 'category_id')) {
             $query->whereRaw('JSON_CONTAINS(category_id, ?)', ['"' . $categoryId . '"']);
         } elseif (Schema::hasColumn($table, 'categoryID')) {
@@ -380,7 +380,7 @@ class HomeApiController extends Controller
         if (!$zoneId) {
             return response()->json([]);
         }
-        $ids = Vendor::where('publish', 1)->where('zoneID', $zoneId)->pluck('id')->toArray();
+        $ids = Vendor::where('publish', 1)->restaurant()->inZone($zoneId)->pluck('id')->toArray();
         return response()->json($ids);
     }
 
@@ -394,7 +394,7 @@ class HomeApiController extends Controller
         if (!$zoneId) {
             return response()->json([]);
         }
-        $vendorIds = Vendor::where('publish', 1)->where('zoneID', $zoneId)->pluck('id')->toArray();
+        $vendorIds = Vendor::where('publish', 1)->restaurant()->inZone($zoneId)->pluck('id')->toArray();
         if (empty($vendorIds)) {
             return response()->json([]);
         }
@@ -422,14 +422,7 @@ class HomeApiController extends Controller
     private function formatVendorsForFront($vendors)
     {
         return $vendors->map(function ($v) {
-            $arr = $v->toArray();
-            $arr['id'] = $v->id;
-            $arr['zoneId'] = $v->zoneID ?? $v->zone_id ?? null;
-            $arr['workingHours'] = $v->working_hours ?? $v->workingHours ?? [];
-            $arr['restaurant_slug'] = $v->restaurant_slug ?? 'restaurant';
-            $arr['zone_slug'] = $v->zone_slug ?? 'zone';
-            $arr['isOpen'] = (bool) ($v->isOpen ?? $v->is_open ?? false);
-            return $arr;
+            return $v->toFrontendArray();
         })->toArray();
     }
 }
