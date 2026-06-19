@@ -79,19 +79,19 @@ class HomeController extends Controller
         return view('home', compact('seoData', 'initialData'));
     }
 
-//    public function setLocation()
-//    {
-//        // Load required settings from MySQL instead of Firebase
-//        $placeHolderImage = Setting::getByDocument('placeHolderImage') ?: [];
-//        $globalSettings = Setting::getByDocument('globalSettings') ?: [];
-//        $homepageTemplate = Setting::getByDocument('homepageTemplate') ?: [];
-//
-//        $layerData = [
-//            'placeHolderImage' => $placeHolderImage,
-//            'globalSettings' => $globalSettings,
-//            'homepageTemplate' => $homepageTemplate['homepageTemplate'] ?? '',
-//        ];
-//
-//        return view('layer', compact('layerData'));
-//    }
+    public function setLocation()
+    {
+        // Load required settings from MySQL instead of Firebase
+        $placeHolderImage = Setting::getByDocument('placeHolderImage') ?: [];
+        $globalSettings = Setting::getByDocument('globalSettings') ?: [];
+        $homepageTemplate = Setting::getByDocument('homepageTemplate') ?: [];
+
+        $layerData = [
+            'placeHolderImage' => $placeHolderImage,
+            'globalSettings' => $globalSettings,
+            'homepageTemplate' => $homepageTemplate['homepageTemplate'] ?? '',
+        ];
+
+        return view('layer', compact('layerData'));
+    }
 }

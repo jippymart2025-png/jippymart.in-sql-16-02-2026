@@ -62,7 +62,7 @@ Route::get('googlee8775aee3a719706.html', function () {
 });
 
 
-//Route::get('set-location', [App\Http\Controllers\HomeController::class, 'setLocation'])->name('set-location');
+Route::get('set-location', [App\Http\Controllers\HomeController::class, 'setLocation'])->name('set-location');
 
 // Additional Customer Routes with SEO (keeping original homepage)
 Route::get('/about', [App\Http\Controllers\Customer\PageController::class, 'about'])->name('customer.about');
